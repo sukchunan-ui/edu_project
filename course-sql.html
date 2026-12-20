@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>엑셀 말고 SQL</title>
+<meta name="claude:search" content="에듀랩 엑셀 말고 SQL 강좌 상세 페이지입니다. 강좌 소개, 커리큘럼, 수강 정보와 무료 체험 버튼이 있습니다. 밝은 배경에 파랑 포인트의 벤토 스타일입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: sticky pill nav, oversized headline hero, bento grid of courses, stats band, sign-up. */
+:root {
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --ink: #0e1330;
+  --muted: #5b6283;
+  --accent: #2b4bff;
+  --warm: #ff6a3d;
+  --mint: #12b886;
+  --line: #dfe3f0;
+  --f-display: "Bricolage Grotesque", "Noto Sans KR", system-ui, sans-serif;
+  --f-body: "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1022; --surface: #151a33; --ink: #eef0fb; --muted: #9aa2c6;
+    --accent: #6f85ff; --warm: #ff8a63; --mint: #38d9a9; --line: #262c4e; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c1022; --surface: #151a33; --ink: #eef0fb; --muted: #9aa2c6;
+  --accent: #6f85ff; --warm: #ff8a63; --mint: #38d9a9; --line: #262c4e; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); line-height: 1.6; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+h1, h2, h3 { font-family: var(--f-display); letter-spacing: -0.03em; line-height: 1.08; margin: 0; text-wrap: balance; }
+
+/* nav */
+.nav { position: sticky; top: 12px; z-index: 10; margin-top: 12px; }
+.nav-in { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: color-mix(in srgb, var(--surface) 85%, transparent); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 999px; padding: 8px 8px 8px 20px; }
+.logo { font-family: var(--f-display); font-weight: 800; font-size: 1.25rem; letter-spacing: -0.04em; }
+.logo i { color: var(--warm); font-style: normal; }
+.links { display: flex; gap: 22px; font-size: .92rem; color: var(--muted); }
+.links a:hover { color: var(--ink); }
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 0; cursor: pointer; font: 700 .95rem var(--f-body); padding: 12px 22px; border-radius: 999px; background: var(--ink); color: var(--bg); transition: transform .2s; }
+.btn:hover { transform: translateY(-2px); }
+.btn.blue { background: var(--accent); color: #fff; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1.5px solid var(--ink); }
+@media (max-width: 640px) { .links { display: none; } }
+
+/* hero */
+.hero { padding: 72px 0 40px; }
+.tag { display: inline-flex; gap: 8px; align-items: center; font-size: .85rem; font-weight: 500; padding: 6px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.tag b { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 4px color-mix(in srgb, var(--mint) 25%, transparent); }
+.hero h1 { font-size: clamp(2.6rem, 8.5vw, 6.4rem); font-weight: 800; margin: 22px 0 20px; max-width: 15ch; }
+.hero h1 em { font-style: normal; color: var(--accent); background: linear-gradient(transparent 62%, color-mix(in srgb, var(--warm) 45%, transparent) 62%); }
+.hero p { font-size: 1.125rem; color: var(--muted); max-width: 46ch; margin: 0 0 30px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* marquee */
+.marquee { overflow: hidden; border-block: 1px solid var(--line); padding: 14px 0; margin: 36px 0 0; font-family: var(--f-display); font-weight: 800; font-size: 1.4rem; white-space: nowrap; }
+.marquee div { display: inline-block; animation: slide 28s linear infinite; }
+.marquee span { margin: 0 22px; }
+.marquee span:nth-child(even) { color: var(--warm); }
+@keyframes slide { to { transform: translateX(-50%); } }
+
+/* sections */
+section { padding: 72px 0 0; }
+.sh { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 28px; }
+.sh h2 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 800; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { font: 500 .88rem var(--f-body); padding: 8px 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* bento */
+.bento { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 26px; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; min-height: 230px; transition: transform .25s, box-shadow .25s; }
+.card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px -22px color-mix(in srgb, var(--ink) 55%, transparent); }
+.card.big { grid-column: span 2; grid-row: span 2; background: var(--accent); color: #fff; border-color: var(--accent); }
+.card.big .meta, .card.big .lv { color: rgba(255,255,255,.8); }
+.card.warm { background: var(--warm); color: #20100a; border-color: var(--warm); }
+.card.warm .meta { color: rgba(32,16,10,.75); }
+.card[hidden] { display: none; }
+.lv { font-size: .8rem; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+.card h3 { font-size: 1.55rem; font-weight: 800; margin-top: 8px; }
+.card.big h3 { font-size: clamp(2rem, 4vw, 3rem); }
+.meta { font-size: .88rem; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.28); overflow: hidden; margin-top: 10px; }
+.bar i { display: block; height: 100%; width: 72%; background: #fff; border-radius: 99px; }
+@media (max-width: 900px) { .bento { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .bento { grid-template-columns: 1fr; } .card.big { grid-column: auto; grid-row: auto; } }
+
+/* stats */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.stat { padding: 26px 24px; border-radius: 26px; background: var(--ink); color: var(--bg); }
+.stat strong { display: block; font: 800 clamp(2.4rem, 5vw, 3.6rem)/1 var(--f-display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.stat span { font-size: .9rem; opacity: .75; }
+
+/* reviews */
+.reviews { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.rev { background: var(--surface); border: 1px solid var(--line); border-radius: 26px; padding: 26px; }
+.rev p { margin: 0 0 18px; font-size: 1.02rem; }
+.rev small { color: var(--muted); }
+.stars { color: var(--warm); letter-spacing: 3px; margin-bottom: 10px; }
+
+/* signup */
+.signup { margin-top: 72px; background: var(--accent); color: #fff; border-radius: 36px; padding: clamp(28px, 6vw, 64px); display: grid; grid-template-columns: 1.1fr 1fr; gap: 32px; align-items: center; }
+.signup h2 { font-size: clamp(2rem, 5vw, 3.4rem); font-weight: 800; }
+.signup p { opacity: .85; margin: 14px 0 0; }
+.form { display: flex; flex-direction: column; gap: 12px; }
+.form input { font: 500 1rem var(--f-body); padding: 15px 20px; border-radius: 999px; border: 0; background: #fff; color: #0e1330; }
+.form .btn { background: var(--ink); color: #fff; justify-content: center; }
+.msg { min-height: 1.5em; font-size: .92rem; }
+@media (max-width: 760px) { .signup { grid-template-columns: 1fr; } }
+
+footer { padding: 48px 0 40px; color: var(--muted); font-size: .88rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+@media (prefers-reduced-motion: reduce) { .marquee div { animation: none; } html { scroll-behavior: auto; } .btn, .card { transition: none; } }
+
+.crumb { font-size:.88rem; color:var(--muted); padding:40px 0 0; }
+.crumb a:hover { color:var(--ink); }
+.ch { padding:28px 0 0; display:grid; grid-template-columns:1.4fr 1fr; gap:14px; align-items:start; }
+.ch h1 { font-size:clamp(2.2rem,6vw,4.4rem); font-weight:800; margin:14px 0; }
+.ch p { color:var(--muted); font-size:1.08rem; max-width:50ch; margin:0 0 22px; }
+.panel { background:var(--surface); border:1px solid var(--line); border-radius:26px; padding:26px; }
+.panel dl { margin:0 0 20px; display:grid; grid-template-columns:auto 1fr; gap:10px 18px; font-size:.95rem; }
+.panel dt { color:var(--muted); } .panel dd { margin:0; font-weight:700; text-align:right; }
+.panel .btn { width:100%; justify-content:center; }
+.cur { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+.cur li { display:flex; gap:16px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:18px 22px; }
+.cur b { font:800 1.3rem var(--f-display); color:var(--accent); min-width:2.2ch; font-variant-numeric:tabular-nums; }
+.cur span { margin-left:auto; color:var(--muted); font-size:.88rem; white-space:nowrap; }
+@media (max-width:820px) { .ch { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap"><div class="nav-in">
+  <a class="logo" href="index.html">edu<i>.</i>lab</a>
+  <nav class="links" aria-label="주요 메뉴"><a href="index.html#courses">강좌</a><a href="index.html#numbers">숫자로 보기</a><a href="index.html#reviews">후기</a></nav>
+  <a class="btn" href="index.html#join">무료로 시작</a>
+</div></div></header>
+<main class="wrap">
+  <div class="crumb"><a href="index.html#courses">강좌</a> / 데이터 / 엑셀 말고 SQL</div>
+  <div class="ch">
+    <div>
+      <span class="tag"><b></b>중급 · 8주 · 주 3회</span>
+      <h1>엑셀 말고 SQL</h1>
+      <p>SELECT 한 줄부터 JOIN, 집계, 윈도우 함수까지. 실제 매출 데이터를 질문하고 답을 뽑는 연습을 합니다.</p>
+      <div class="cta"><a class="btn blue" href="#cur">커리큘럼 보기</a><a class="btn ghost" href="index.html#courses">목록으로</a></div>
+    </div>
+    <aside class="panel">
+      <dl>
+        <dt>수강 기간</dt><dd>8주</dd>
+        <dt>하루 학습</dt><dd>약 15분</dd>
+        <dt>수강생</dt><dd>1,872명</dd>
+        <dt>평점</dt><dd>★ 4.8</dd>
+        <dt>수강료</dt><dd>월 21,000원</dd>
+      </dl>
+      <a class="btn blue" href="index.html#join">7일 무료 체험</a>
+    </aside>
+  </div>
+  <section id="cur">
+    <div class="sh"><h2>8주 커리큘럼</h2></div>
+    <ol class="cur">
+      <li><b>01</b>SELECT와 WHERE 기초<span>1주</span></li>
+      <li><b>02</b>정렬, 집계, GROUP BY<span>2주</span></li>
+      <li><b>03</b>JOIN으로 테이블 합치기<span>2주</span></li>
+      <li><b>04</b>서브쿼리와 CTE<span>1주</span></li>
+      <li><b>05</b>윈도우 함수<span>1주</span></li>
+      <li><b>06</b>매출 분석 미니 프로젝트<span>1주</span></li>
+    </ol>
+  </section>
+  <footer><span>© 2026 edu.lab 테스트 페이지</span><a href="index.html">홈으로</a></footer>
+</main>
+</body>
+</html>

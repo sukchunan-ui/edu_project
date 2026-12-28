@@ -7,3 +7,8 @@
 - 데이터: `python3 drone/tools/fetch_terrain.py` (고도), `python3 drone/tools/fetch_osm.py` (도로·건물, 선택)
 - 설계와 라이선스 조사: [DESIGN.md](DESIGN.md)
 - 출처: USGS SRTM/GMTED2010 (AWS Terrain Tiles), three.js (MIT). 게임 안 "출처" 버튼에 전문이 있습니다.
+
+## 사진과 OSM
+- 시작 화면의 "지표 사진"에서 선택: 사진 없음 / Sentinel-2(기본, 키 불필요) / 브이월드(키 필요). 키는 브라우저에만 저장됩니다.
+- "도로·건물 내려받기" 버튼은 브라우저에서 OpenStreetMap(Overpass)을 직접 불러와 저장합니다. `python3 drone/tools/fetch_osm.py` 로 `data/osm.json` 을 만들어 저장소에 올려도 됩니다.
+- 출처: Sentinel-2 © EOX/Copernicus (CC BY-NC-SA, 비상업), OSM © contributors (ODbL), 브이월드 (공공누리 제1유형). 게임 안 "출처"에도 표시됩니다.

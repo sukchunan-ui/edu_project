@@ -1,4 +1,6 @@
 import * as THREE from './lib/three.module.min.js';
+import { PROVIDERS, createImagery } from './imagery.js';
+import { loadOSM, fetchOSM, clearOSM, buildLandcover, buildRoads, buildBuildings } from './osm.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -59,7 +61,7 @@ function makeWorld(t) {
 
 // ---------- 지형 메시 (색은 정점에 굽는다: 모바일에서 가장 저렴) ----------
 const SUN = new THREE.Vector3(-0.55, 0.62, -0.45).normalize();
-function palette(e, slope, shade) {
+function palette(e, slope, shade, lc) {
   // e: 실제 고도(m). 반환 [r,g,b] 0..1
   let c;
   if (e <= 0) { const t = Math.min(-e / 40, 1); c = [0.06 - 0.03 * t, 0.30 - 0.14 * t, 0.42 - 0.17 * t]; }
@@ -67,18 +69,20 @@ function palette(e, slope, shade) {
   else if (e < 45) c = mix([0.62, 0.78, 0.45], [0.42, 0.66, 0.38], (e - 3) / 42);     // 논·평야
   else if (e < 220) c = mix([0.30, 0.55, 0.34], [0.22, 0.42, 0.30], (e - 45) / 175);  // 숲
   else c = mix([0.40, 0.46, 0.36], [0.74, 0.72, 0.66], Math.min((e - 220) / 240, 1)); // 암반
-  if (e > 0 && slope > 0.35) c = mix(c, [0.52, 0.47, 0.40], Math.min((slope - 0.35) * 1.6, 0.7));
+  if (e > 0 && lc === 2) c = [0.16, 0.46, 0.62];
+  else if (e > 3 && lc === 1) c = mix(c, [0.16, 0.36, 0.22], 0.8);
+  if (e > 0 && slope > 0.35 && lc !== 2) c = mix(c, [0.52, 0.47, 0.40], Math.min((slope - 0.35) * 1.6, 0.7));
   const s = 0.38 + 0.82 * shade;
   return [c[0] * s, c[1] * s, c[2] * s];
 }
 function mix(a, b, t) { t = Math.min(Math.max(t, 0), 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 
-function buildTerrain(t, scene) {
+function buildTerrain(t, scene, landcover) {
   const { W, H, h, mpp } = t;
   const step = STRIDE, cell = mpp * step;
   const cols = Math.floor((W - 1) / step), rows = Math.floor((H - 1) / step);
   const hs = (ix, iz) => h[Math.min(iz * step, H - 1) * W + Math.min(ix * step, W - 1)];
-  const grp = new THREE.Group();
+  const grp = new THREE.Group(), chunkList = [];
   const V = CHUNK + 1;
   const idx = new Uint16Array(CHUNK * CHUNK * 6);
   let q = 0;
@@ -88,7 +92,9 @@ function buildTerrain(t, scene) {
   }
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true });
   for (let cz = 0; cz * CHUNK < rows; cz++) for (let cx = 0; cx * CHUNK < cols; cx++) {
-    const pos = new Float32Array(V * V * 3), col = new Float32Array(V * V * 3);
+    const pos = new Float32Array(V * V * 3), col = new Float32Array(V * V * 3), shd = new Float32Array(V * V * 3), uv = new Float32Array(V * V * 2);
+    const pxMin = cx * CHUNK * step, pxMax = (cx + 1) * CHUNK * step, pyMin = cz * CHUNK * step, pyMax = (cz + 1) * CHUNK * step;
+    let hasLand = false;
     let minY = 1e9, maxY = -1e9;
     for (let z = 0; z < V; z++) for (let x = 0; x < V; x++) {
       const gx = Math.min(cx * CHUNK + x, cols), gz = Math.min(cz * CHUNK + z, rows);
@@ -99,23 +105,30 @@ function buildTerrain(t, scene) {
       const l = Math.hypot(nx, ny, nz);
       const shade = Math.max((nx * SUN.x + ny * SUN.y + nz * SUN.z) / l, 0);
       const slope = Math.hypot(nx, nz) / ny;
-      const rgb = palette(e, slope, shade);
+      const rgb = palette(e, slope, shade, landcover ? landcover[Math.min(gz * step, H - 1) * W + Math.min(gx * step, W - 1)] : 0);
       const y = (e <= 0 ? Math.max(e, -60) * 0.5 : e) * EXAG;
       const k = (z * V + x) * 3;
       pos[k] = gx * cell; pos[k + 1] = y; pos[k + 2] = gz * cell;
       col[k] = rgb[0]; col[k + 1] = rgb[1]; col[k + 2] = rgb[2];
+      const sh = 1.1 + 0.5 * shade; shd[k] = shd[k + 1] = shd[k + 2] = sh;
+      const u = (z * V + x) * 2; uv[u] = (gx * step - pxMin) / (pxMax - pxMin); uv[u + 1] = 1 - (gz * step - pyMin) / (pyMax - pyMin);
+      if (e > 0) hasLand = true;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const palAttr = new THREE.BufferAttribute(col, 3), shadeAttr = new THREE.BufferAttribute(shd, 3);
+    g.setAttribute('color', palAttr); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.boundingBox = new THREE.Box3(new THREE.Vector3(cx * CHUNK * cell, minY, cz * CHUNK * cell),
       new THREE.Vector3((cx * CHUNK + CHUNK) * cell, maxY, (cz * CHUNK + CHUNK) * cell));
     g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
-    grp.add(new THREE.Mesh(g, mat));
+    const mesh = new THREE.Mesh(g, mat); grp.add(mesh);
+    chunkList.push({ mesh, baseMat: mat, palAttr, shadeAttr, px: [pxMin, pxMax], py: [pyMin, pyMax], hasLand,
+      cx: (pxMin + pxMax) / 2 * mpp, cz: (pyMin + pyMax) / 2 * mpp, dist: 1e9, loading: false, retryAt: 0 });
   }
   scene.add(grp);
+  return { chunks: chunkList, step };
 }
 
 // ---------- 바다·하늘 ----------
@@ -251,8 +264,25 @@ function drawPFD(g, S, vsp, gnd) {
   $('loadmsg').textContent = '지형 메시 만드는 중…';
   await new Promise((r) => setTimeout(r, 30));
   const world = makeWorld(terrain);
-  buildTerrain(terrain, scene);
+  const osm = await loadOSM('data/osm.json');
+  const lc = osm ? buildLandcover(osm, terrain.W, terrain.H, terrain.mpp) : null;
+  const tb = buildTerrain(terrain, scene, lc);
   const { sea, sky } = buildSeaSky(world, scene);
+  // OSM 데이터가 없으면 시작 화면에서 이 브라우저로 직접 내려받을 수 있다
+  const ob = $('osmbtn'), om = $('osmmsg');
+  if (osm) { ob.textContent = '도로·건물 다시 받기'; om.textContent = '도로·건물 적용됨'; }
+  ob.addEventListener('click', async () => {
+    ob.disabled = true;
+    try {
+      if (osm) await clearOSM();
+      await fetchOSM({ bbox: [37.50, 126.20, 37.80, 126.72], px0: terrain.meta.x0 * 256, py0: terrain.meta.y0 * 256, mpp: terrain.mpp },
+        (f) => { om.textContent = `내려받는 중… ${Math.round(f * 100)}%`; });
+      om.textContent = '완료, 새로고침합니다'; location.reload();
+    } catch (e) { om.textContent = e.message; ob.disabled = false; }
+  });
+  const roads = osm ? buildRoads(osm, world.ground, scene) : null;
+  const bldg = osm ? buildBuildings(osm, world.ground, scene) : null;
+  window.__osm = { roads: !!roads, buildings: bldg ? bldg.count : 0 };
   const drone = buildDrone(); scene.add(drone.g);
 
   // 시작 위치: 데이터에서 가장 높은 곳(= 마니산 일대)의 동쪽 2.5km 상공, 서쪽을 바라봄
@@ -262,6 +292,29 @@ function drawPFD(g, S, vsp, gnd) {
   const S = { x: peakX + 2500, z: peakZ + 600, y: 0, yaw: Math.PI / 2, v: 0, vy: 0, bank: 0, pitchV: 0 };
   S.y = world.ground(S.x, S.z) + 350;
   const camPos = new THREE.Vector3(); let camInit = false;
+
+  // ---- 사진 레이어 (기본: 위성 Sentinel-2) ----
+  const imagery = createImagery({ chunks: tb.chunks, px0: terrain.meta.x0 * 256, py0: terrain.meta.y0 * 256, step: tb.step,
+    chunkCells: CHUNK, getFocus: () => ({ x: S.x, z: S.z }) });
+  const sel = $('imgsrc'), keyIn = $('vkey');
+  sel.innerHTML = '<option value="none">사진 없음 (색칠 지형)</option>' + Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('vkey')) localStorage.setItem('vworldKey', qs.get('vkey'));
+  sel.value = qs.get('img') || localStorage.getItem('imgsrc') || 'eox';
+  keyIn.value = localStorage.getItem('vworldKey') || '';
+  const applyImg = () => {
+    localStorage.setItem('imgsrc', sel.value);
+    const p = PROVIDERS[sel.value] || null;
+    $('keyrow').classList.toggle('hidden', !(p && p.needsKey));
+    if (p && p.needsKey) { localStorage.setItem('vworldKey', keyIn.value.trim()); if (!keyIn.value.trim()) { imagery.set(null); $('credimg').innerHTML = ''; return; } }
+    imagery.set(p, keyIn.value.trim());
+    $('credimg').innerHTML = p ? `<b>사진</b> · ${p.credit}` : '';
+    if (roads) roads.visible = !p;
+  };
+  sel.addEventListener('change', applyImg); keyIn.addEventListener('change', applyImg);
+  applyImg();
+  let imgT = 0;
+  if (roads) roads.visible = !PROVIDERS[sel.value];
 
   // 데모 투어: 데이터에서 찾은 높은 봉우리를 순회 (실제 명소 좌표는 확정 후 교체 예정)
   const peaks = findPeaks(terrain, 6);
@@ -351,6 +404,7 @@ function drawPFD(g, S, vsp, gnd) {
     }
     rings.forEach((r, i) => { r.material = i === wp && tour ? ringNext : ringMat; r.lookAt(camera.position); });
 
+    imgT += dt; if (imgT > 0.4) { imgT = 0; imagery.update(); if (bldg) bldg.update(S.x, S.z); }
     sea.material.uniforms.uT.value = time;
     sky.position.copy(camera.position); sea.position.x = camera.position.x; sea.position.z = camera.position.z;
     renderer.render(scene, camera);

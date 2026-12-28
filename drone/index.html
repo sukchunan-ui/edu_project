@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1020">
+<title>강화 드론 · Ganghwa Drone</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="loading" class="panel center">
+  <div class="brand">GANGHWA<span>DRONE</span></div>
+  <div class="bar"><i id="bar"></i></div>
+  <p id="loadmsg">지형 데이터 불러오는 중…</p>
+</div>
+
+<div id="start" class="panel center hidden">
+  <div class="brand">GANGHWA<span>DRONE</span></div>
+  <h1>강화도 위를 날아보세요</h1>
+  <p class="sub">공개 지형 데이터로 만든 강화도 · 마니산 상공에서 출발합니다</p>
+  <button id="go" class="cta">비행 시작</button>
+  <ul class="keys">
+    <li><b>W / S</b> 전진 · 후진</li>
+    <li><b>A / D</b> 좌 · 우 회전</li>
+    <li><b>Space / C</b> 상승 · 하강</li>
+    <li><b>Shift</b> 부스트</li>
+    <li><b>↑ ↓</b> 또는 마우스 드래그 카메라</li>
+    <li><b>V</b> 시점 전환 (추적·1인칭·궤도·나선)</li>
+    <li><b>T</b> 자동 투어 (봉우리 순회)</li>
+    <li class="touch">모바일: 왼쪽 스틱 이동·회전, 오른쪽 스틱 고도</li>
+  </ul>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="chip" id="hud-alt"><small>ALT</small><b>0</b><em>m</em></div>
+  <div class="chip" id="hud-spd"><small>SPD</small><b>0</b><em>km/h</em></div>
+  <div class="chip" id="hud-hdg"><small>HDG</small><b>N</b><em>0°</em></div>
+  <div class="chip wide" id="hud-pos"><small>POS</small><b>–</b></div>
+  <div class="chip wide hidden" id="hud-wp"><small>NEXT</small><b>–</b><em></em></div>
+  <canvas id="pfd" width="360" height="360" class="hidden"></canvas>
+  <div id="side">
+    <button id="cam" class="chip btn">시점 · 추적</button>
+    <button id="tour" class="chip btn">자동 투어</button>
+    <button id="about" class="chip btn">출처</button>
+  </div>
+  <div id="stickL" class="stick"><i></i></div>
+  <div id="stickR" class="stick"><i></i></div>
+  <button id="boost" class="chip btn boost">BOOST</button>
+</div>
+
+<div id="credits" class="panel center hidden">
+  <h2>데이터 출처</h2>
+  <p><b>지형</b> · United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Terrain Tiles was accessed on 2026-12-28 from <a href="https://registry.opendata.aws/terrain-tiles" target="_blank" rel="noopener">registry.opendata.aws/terrain-tiles</a>.</p>
+  <p><b>3D 엔진</b> · <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT)</p>
+  <p class="sub">지형 해상도는 약 30m라 작은 구조물은 표현되지 않습니다. 비행 전용 시각화이며 측량·항법용이 아닙니다.</p>
+  <button id="closecred" class="cta small">닫기</button>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

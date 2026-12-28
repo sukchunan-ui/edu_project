@@ -27,6 +27,8 @@
     <li><b>Space / C</b> 상승 · 하강</li>
     <li><b>Shift</b> 부스트</li>
     <li><b>↑ ↓</b> 또는 마우스 드래그 카메라</li>
+    <li><b>V</b> 시점 전환 (추적·1인칭·궤도·나선)</li>
+    <li><b>T</b> 자동 투어 (봉우리 순회)</li>
     <li class="touch">모바일: 왼쪽 스틱 이동·회전, 오른쪽 스틱 고도</li>
   </ul>
 </div>
@@ -36,7 +38,13 @@
   <div class="chip" id="hud-spd"><small>SPD</small><b>0</b><em>km/h</em></div>
   <div class="chip" id="hud-hdg"><small>HDG</small><b>N</b><em>0°</em></div>
   <div class="chip wide" id="hud-pos"><small>POS</small><b>–</b></div>
-  <button id="about" class="chip btn">출처</button>
+  <div class="chip wide hidden" id="hud-wp"><small>NEXT</small><b>–</b><em></em></div>
+  <canvas id="pfd" width="360" height="360" class="hidden"></canvas>
+  <div id="side">
+    <button id="cam" class="chip btn">시점 · 추적</button>
+    <button id="tour" class="chip btn">자동 투어</button>
+    <button id="about" class="chip btn">출처</button>
+  </div>
   <div id="stickL" class="stick"><i></i></div>
   <div id="stickR" class="stick"><i></i></div>
   <button id="boost" class="chip btn boost">BOOST</button>

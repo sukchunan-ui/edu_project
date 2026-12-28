@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const IS_TOUCH = matchMedia('(pointer:coarse)').matches;
 const EXAG = 1.5;          // 세로 과장 (30m 격자는 평평해 보이기 쉬움)
 const SEA_Y = 0;
+const TIDE = 1.5;          // 1.5m 이하는 바다로 취급 (30m 격자의 갯벌 노이즈로 해안이 계단처럼 보이는 것을 막음)
 const CHUNK = 64;          // 청크당 셀 수
 const STRIDE = IS_TOUCH ? 3 : 2;   // 30m × STRIDE 간격으로 샘플링
 
@@ -25,7 +26,7 @@ async function loadTerrain() {
       const d = g.getImageData(0, 0, T, T).data;
       for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
         const k = (y * T + x) * 4;
-        h[(j * T + y) * W + i * T + x] = d[k] * 256 + d[k + 1] + d[k + 2] / 256 - 32768;
+        h[(j * T + y) * W + i * T + x] = d[k] * 256 + d[k + 1] + d[k + 2] / 256 - 32768 - TIDE;
       }
       $('bar').style.width = (++done / (nx * ny) * 100) + '%';
     })());
@@ -203,6 +204,39 @@ cv.addEventListener('pointerdown', (e) => { dragId = e.pointerId; lx = e.clientX
 addEventListener('pointermove', (e) => { if (e.pointerId !== dragId) return; camYaw -= (e.clientX - lx) * 0.005; camPitch = Math.min(Math.max(camPitch + (e.clientY - ly) * 0.004, -0.3), 1.2); lx = e.clientX; ly = e.clientY; });
 addEventListener('pointerup', (e) => { if (e.pointerId === dragId) dragId = null; });
 
+// ---------- 지형에서 봉우리 찾기 ----------
+function findPeaks(t, n) {
+  const { W, H, h, mpp } = t, cand = [];
+  for (let y = 8; y < H - 8; y += 4) for (let x = 8; x < W - 8; x += 4) { const e = h[y * W + x]; if (e > 100) cand.push([e, x, y]); }
+  cand.sort((a, b) => b[0] - a[0]);
+  const out = [];
+  for (const [e, x, y] of cand) {
+    if (out.every((p) => Math.hypot(p.px - x, p.py - y) * mpp > 4000)) out.push({ px: x, py: y, x: x * mpp, z: y * mpp, e });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+// ---------- 계기판 (인공수평의 + 속도·고도) ----------
+function drawPFD(g, S, vsp, gnd) {
+  const R = 180, c = R; g.clearRect(0, 0, 2 * R, 2 * R);
+  g.save(); g.beginPath(); g.arc(c, c, R - 4, 0, Math.PI * 2); g.clip();
+  g.translate(c, c); g.rotate(S.bank * 1.4);
+  const off = (-S.pitchV * 2.2) * R * 1.2;
+  g.fillStyle = '#4f8fe0'; g.fillRect(-R * 2, -R * 2 + off, R * 4, R * 2);
+  g.fillStyle = '#6a5a3a'; g.fillRect(-R * 2, off, R * 4, R * 2);
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(-R, off); g.lineTo(R, off); g.stroke();
+  g.lineWidth = 2; g.font = '600 18px sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center';
+  for (const d of [-20, -10, 10, 20]) { const y = off + d * 4.2; g.beginPath(); g.moveTo(-34, y); g.lineTo(34, y); g.stroke(); }
+  g.restore();
+  g.fillStyle = 'rgba(8,12,26,.55)'; g.beginPath(); g.arc(c, c, R - 4, 0, 7); g.arc(c, c, R - 40, 0, 7, true); g.fill();
+  g.strokeStyle = '#7cf5d0'; g.lineWidth = 5; g.beginPath(); g.moveTo(c - 70, c); g.lineTo(c - 22, c); g.lineTo(c - 22, c + 12); g.moveTo(c + 70, c); g.lineTo(c + 22, c); g.lineTo(c + 22, c + 12); g.stroke();
+  g.fillStyle = '#7cf5d0'; g.beginPath(); g.arc(c, c, 5, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = '700 26px sans-serif'; g.textAlign = 'center';
+  g.fillText(Math.round(vsp) + ' m/s', c, c + 112);
+  g.font = '600 18px sans-serif'; g.fillStyle = '#9aa4c7'; g.fillText('V/S', c, c + 136);
+}
+
 // ---------- 메인 ----------
 (async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: !IS_TOUCH, powerPreference: 'high-performance' });
@@ -229,9 +263,29 @@ addEventListener('pointerup', (e) => { if (e.pointerId === dragId) dragId = null
   S.y = world.ground(S.x, S.z) + 350;
   const camPos = new THREE.Vector3(); let camInit = false;
 
+  // 데모 투어: 데이터에서 찾은 높은 봉우리를 순회 (실제 명소 좌표는 확정 후 교체 예정)
+  const peaks = findPeaks(terrain, 6);
+  peaks.sort((a, b) => Math.hypot(a.x - S.x, a.z - S.z) - Math.hypot(b.x - S.x, b.z - S.z));
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x7cf5d0, transparent: true, opacity: .9, fog: false, side: THREE.DoubleSide });
+  const ringNext = new THREE.MeshBasicMaterial({ color: 0xff8fb1, transparent: true, opacity: .95, fog: false, side: THREE.DoubleSide });
+  const rings = peaks.map((p) => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(110, 7, 8, 40), ringMat);
+    m.position.set(p.x, world.ground(p.x, p.z) + 160, p.z); scene.add(m); return m;
+  });
+  let wp = 0, tour = false, mode = 0;
+  const MODES = ['추적', '1인칭', '궤도', '나선'];
+  const setMode = (m) => { mode = m % MODES.length; $('cam').textContent = '시점 · ' + MODES[mode];
+    $('pfd').classList.toggle('hidden', mode !== 1 || !running); drone.g.visible = mode !== 1; };
+  const setTour = (on) => { tour = on; $('tour').textContent = on ? '투어 중지' : '자동 투어'; $('hud-wp').classList.toggle('hidden', !on || !running);
+    rings.forEach((r, i) => r.visible = true); };
+  $('cam').addEventListener('click', () => setMode(mode + 1));
+  $('tour').addEventListener('click', () => setTour(!tour));
+  addEventListener('keydown', (e) => { if (e.code === 'KeyV') setMode(mode + 1); if (e.code === 'KeyT') setTour(!tour); if (['KeyW','KeyA','KeyS','KeyD'].includes(e.code) && tour) setTour(false); });
+  const pfd = $('pfd').getContext('2d');
+
   $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
   let running = false;
-  $('go').addEventListener('click', () => { $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); running = true; });
+  $('go').addEventListener('click', () => { $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); running = true; setMode(mode); });
   $('about').addEventListener('click', () => $('credits').classList.remove('hidden'));
   $('closecred').addEventListener('click', () => $('credits').classList.add('hidden'));
 
@@ -240,6 +294,8 @@ addEventListener('pointerup', (e) => { if (e.pointerId === dragId) dragId = null
   let last = performance.now(), hudT = 0, time = 0;
   const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
 
+  let tourDist = 0, tourBrg = 0, vsp = 0;
+  const gndNow = () => world.ground(S.x, S.z);
   function tick(now) {
     requestAnimationFrame(tick);
     const dt = Math.min((now - last) / 1000, 0.05); last = now; time += dt;
@@ -251,6 +307,16 @@ addEventListener('pointerup', (e) => { if (e.pointerId === dragId) dragId = null
     thr = Math.max(-1, Math.min(1, thr)); turn = Math.max(-1, Math.min(1, turn)); climb = Math.max(-1, Math.min(1, climb));
     const boost = keys.has('ShiftLeft') || keys.has('ShiftRight') || boostTouch;
     if (!running) { thr = 0.25; turn = 0.05; climb = 0; }
+    if (tour && running) {
+      let T = peaks[wp], dx = T.x - S.x, dz = T.z - S.z, dist = Math.hypot(dx, dz);
+      if (dist < 350) { wp = (wp + 1) % peaks.length; T = peaks[wp]; dx = T.x - S.x; dz = T.z - S.z; dist = Math.hypot(dx, dz); }
+      let diff = Math.atan2(-dx, -dz) - S.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      turn = Math.max(-1, Math.min(1, diff * 1.6)); thr = Math.abs(diff) > 1.2 ? 0.35 : 0.85;
+      const ahead = world.ground(S.x - Math.sin(S.yaw) * 1500, S.z - Math.cos(S.yaw) * 1500);
+      const tAlt = Math.max(gndNow() + 180, ahead + 200, world.ground(T.x, T.z) + 220);
+      climb = Math.max(-1, Math.min(1, (tAlt - S.y) / 90));
+      tourDist = dist; tourBrg = diff;
+    }
 
     const vmax = boost ? 320 : 95;               // m/s (게임 속도: 일부러 실제 드론보다 빠름)
     S.v += (thr * vmax - S.v) * Math.min(dt * 1.6, 1);
@@ -258,7 +324,7 @@ addEventListener('pointerup', (e) => { if (e.pointerId === dragId) dragId = null
     const yawRate = turn * 1.1;
     S.yaw += yawRate * dt;
     S.x += -Math.sin(S.yaw) * S.v * dt; S.z += -Math.cos(S.yaw) * S.v * dt;
-    S.y += S.vy * dt;
+    S.y += S.vy * dt; vsp += (S.vy - vsp) * Math.min(dt * 5, 1);
     S.x = Math.min(Math.max(S.x, 0), world.sizeX); S.z = Math.min(Math.max(S.z, 0), world.sizeZ);
     const gnd = world.ground(S.x, S.z);
     S.y = Math.min(Math.max(S.y, gnd + 12), 2500);
@@ -269,18 +335,28 @@ addEventListener('pointerup', (e) => { if (e.pointerId === dragId) dragId = null
     drone.g.rotation.set(S.pitchV, S.yaw, S.bank, 'YXZ');
     for (const r of drone.rotors) r.rotation.y += dt * 60;
 
-    // 추적 카메라
-    const ca = S.yaw + camYaw, dist = 62 + (boost ? 20 : 0), hgt = Math.sin(camPitch) * dist, hor = Math.cos(camPitch) * dist;
-    tmp.set(S.x + Math.sin(ca) * hor, S.y + hgt + 6, S.z + Math.cos(ca) * hor);
-    const cg = world.ground(tmp.x, tmp.z) + 8; if (tmp.y < cg) tmp.y = cg;
-    if (!camInit) { camPos.copy(tmp); camInit = true; } else camPos.lerp(tmp, Math.min(dt * 6, 1));
-    camera.position.copy(camPos); camera.lookAt(S.x, S.y + 4, S.z);
+    // 카메라: 모드별 연출
+    if (mode === 2) camYaw += dt * 0.45;                         // 궤도: 천천히 회전
+    if (mode === 3) { camYaw += dt * 0.35; camPitch = 0.45 + 0.3 * Math.sin(time * 0.35); }  // 나선: 회전하며 위아래
+    if (mode === 1) {
+      camPos.set(S.x - Math.sin(S.yaw) * 2, S.y + 1.5, S.z - Math.cos(S.yaw) * 2); camInit = true;
+      camera.position.copy(camPos); camera.rotation.set(S.pitchV * 0.6 - camPitch * 0.4 + 0.2, S.yaw + camYaw, -S.bank * 0.9, 'YXZ');
+    } else {
+      const ca = S.yaw + camYaw, base = mode >= 2 ? 150 : 62, dist = base + (mode === 3 ? 60 * Math.sin(time * 0.35) + 40 : 0) + (boost ? 20 : 0);
+      const hgt = Math.sin(camPitch) * dist, hor = Math.cos(camPitch) * dist;
+      tmp.set(S.x + Math.sin(ca) * hor, S.y + hgt + 6, S.z + Math.cos(ca) * hor);
+      const cg = world.ground(tmp.x, tmp.z) + 8; if (tmp.y < cg) tmp.y = cg;
+      if (!camInit) { camPos.copy(tmp); camInit = true; } else camPos.lerp(tmp, Math.min(dt * 6, 1));
+      camera.position.copy(camPos); camera.lookAt(S.x, S.y + 4, S.z);
+    }
+    rings.forEach((r, i) => { r.material = i === wp && tour ? ringNext : ringMat; r.lookAt(camera.position); });
 
     sea.material.uniforms.uT.value = time;
     sky.position.copy(camera.position); sea.position.x = camera.position.x; sea.position.z = camera.position.z;
     renderer.render(scene, camera);
 
     hudT += dt;
+    if (running && mode === 1) drawPFD(pfd, S, vsp, gnd);
     if (running && hudT > 0.12) {
       hudT = 0;
       const hd = (((-S.yaw * 180 / Math.PI) % 360) + 360) % 360;
@@ -288,6 +364,8 @@ addEventListener('pointerup', (e) => { if (e.pointerId === dragId) dragId = null
       el('hud-alt').textContent = Math.round((S.y - gnd) / EXAG > 0 ? (S.y - gnd) : 0);
       el('hud-spd').textContent = Math.round(Math.abs(S.v) * 3.6);
       el('hud-hdg').textContent = CARD[Math.round(hd / 45) % 8]; elU('hud-hdg').textContent = Math.round(hd) + '°';
+      if (tour) { const km = tourDist / 1000, rel = Math.round(tourBrg * 180 / Math.PI);
+        el('hud-wp').textContent = `${wp + 1}/${peaks.length} · ${km.toFixed(1)}km`; elU('hud-wp').textContent = Math.abs(rel) < 10 ? '정면' : (rel > 0 ? '좌 ' : '우 ') + Math.abs(rel) + '°'; }
       el('hud-pos').textContent = `${ll.lat.toFixed(4)}°N  ${ll.lon.toFixed(4)}°E`;
     }
   }

@@ -42,16 +42,22 @@ a{color:var(--acc)}
 #hud-pos{right:16px;top:calc(16px + env(safe-area-inset-top))}
 #hud-pos b{font-size:13px;font-weight:600}
 .btn{pointer-events:auto;cursor:pointer;font-weight:700;font-size:12px}
-#about{right:16px;bottom:calc(14px + env(safe-area-inset-bottom));padding:7px 12px}
+#side{position:absolute;right:16px;top:calc(68px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+#side .btn{position:static;padding:8px 13px}
+#hud-wp{left:50%;transform:translateX(-50%);top:calc(68px + env(safe-area-inset-top))}
+#hud-wp b{font-size:16px}
+#pfd{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));width:180px;height:180px;margin-left:-90px;border-radius:50%;border:1px solid var(--line);box-shadow:0 10px 40px rgba(0,0,0,.4)}
 .boost{left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));display:none;color:var(--acc)}
 .stick{position:absolute;bottom:calc(36px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;
   border:1px solid var(--line);background:var(--glass);display:none;pointer-events:auto;touch-action:none}
 .stick i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
   background:linear-gradient(135deg,var(--acc),var(--acc2));opacity:.85}
 #stickL{left:26px}#stickR{right:26px}
-@media (pointer:coarse){.stick,.boost{display:block}.boost{display:flex}#about{bottom:auto;top:calc(120px + env(safe-area-inset-top))}}
+@media (pointer:coarse){.stick,.boost{display:block}.boost{display:flex}#pfd{width:120px;height:120px;margin-left:-60px;bottom:calc(190px + env(safe-area-inset-bottom))}}
 @media (max-width:640px){
   #hud-pos{right:auto;left:50%;transform:translateX(-50%);top:auto;bottom:calc(172px + env(safe-area-inset-bottom))}
   #hud-hdg{left:auto;right:16px;transform:none}
-  #about{top:calc(68px + env(safe-area-inset-top))!important;right:16px}
+  #hud-wp{top:calc(120px + env(safe-area-inset-top))}
 }
+
+@media (max-width:640px){#hud-pos{left:16px;transform:none;top:calc(120px + env(safe-area-inset-top));bottom:auto;padding:6px 10px;white-space:nowrap}#hud-pos b{font-size:11px}#hud-wp{top:auto;bottom:calc(330px + env(safe-area-inset-bottom))}}

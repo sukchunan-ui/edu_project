@@ -20,6 +20,9 @@
   <div class="brand">GANGHWA<span>DRONE</span></div>
   <h1>강화도 위를 날아보세요</h1>
   <p class="sub">공개 지형 데이터로 만든 강화도 · 마니산 상공에서 출발합니다</p>
+  <div class="src"><label for="imgsrc">지표 사진</label><select id="imgsrc"></select></div>
+  <div id="keyrow" class="src hidden"><label for="vkey">브이월드 키</label><input id="vkey" type="text" placeholder="발급받은 인증키 (이 브라우저에만 저장)" autocomplete="off"></div>
+  <div class="src"><button id="osmbtn" class="mini">도로·건물 내려받기</button><span id="osmmsg">OSM 데이터 없음</span></div>
   <button id="go" class="cta">비행 시작</button>
   <ul class="keys">
     <li><b>W / S</b> 전진 · 후진</li>
@@ -53,6 +56,8 @@
 <div id="credits" class="panel center hidden">
   <h2>데이터 출처</h2>
   <p><b>지형</b> · United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Terrain Tiles was accessed on 2026-12-28 from <a href="https://registry.opendata.aws/terrain-tiles" target="_blank" rel="noopener">registry.opendata.aws/terrain-tiles</a>.</p>
+  <p id="credimg"></p>
+  <p id="credosm"><b>도로·건물</b> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</p>
   <p><b>3D 엔진</b> · <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT)</p>
   <p class="sub">지형 해상도는 약 30m라 작은 구조물은 표현되지 않습니다. 비행 전용 시각화이며 측량·항법용이 아닙니다.</p>
   <button id="closecred" class="cta small">닫기</button>

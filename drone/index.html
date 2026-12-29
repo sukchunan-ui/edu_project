@@ -64,7 +64,9 @@
     <div id="hud-alt"><b>0</b><em>m 고도</em></div>
   </div>
 
-  <div id="hud-pos" class="pill"><b>–</b></div>
+  <div id="hud-pos" class="pill"><b>–</b><em></em></div>
+  <div id="tags" aria-hidden="true"></div>
+  <canvas id="mini" width="368" height="320" role="img" aria-label="강화도 지도, 드론 위치 표시"></canvas>
 
   <div id="hud-wp" class="pill hidden"><span class="dot"></span><b>–</b><em></em></div>
 
@@ -85,7 +87,7 @@
   <h2>데이터 출처</h2>
   <p><b>지형</b> United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Terrain Tiles was accessed on 2026-12-28 from <a href="https://registry.opendata.aws/terrain-tiles" target="_blank" rel="noopener">registry.opendata.aws/terrain-tiles</a>.</p>
   <p id="credimg"></p>
-  <p id="credosm"><b>도로·건물</b> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</p>
+  <p id="credosm"><b>도로·건물·장소</b> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL), <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> 데이터(세부 라이선스는 항목별 출처에 따름)</p>
   <p><b>3D 엔진</b> <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT) · <b>글꼴</b> Pretendard (OFL)</p>
   <p class="note">지형 해상도는 약 30m라 작은 구조물은 표현되지 않습니다. 비행 전용 시각화이며 측량·항법용이 아닙니다.</p>
   <button id="closecred" class="mini">닫기</button>

@@ -74,7 +74,7 @@ export function buildLandcover(osm, W, H, mpp) {
   return out;
 }
 
-const ROAD_W = { motorway: 16, trunk: 14, primary: 12, secondary: 10, tertiary: 8, unclassified: 6, residential: 6 };
+const ROAD_W = { motorway: 22, trunk: 20, primary: 17, secondary: 14, tertiary: 11, unclassified: 8, residential: 8 };
 export function buildRoads(osm, ground, scene) {
   const pos = [], idx = [];
   let n = 0;
@@ -93,7 +93,7 @@ export function buildRoads(osm, ground, scene) {
     for (let i = 0; i < pts.length; i++) {
       const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)];
       let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
-      const [x, z] = pts[i], y = ground(x, z) + 2.5;
+      const [x, z] = pts[i], y = ground(x, z) + 3.5;
       pos.push(x - tz * w, y, z + tx * w, x + tz * w, y, z - tx * w); n += 2;
       if (i) { const q = base + (i - 1) * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
     }
@@ -105,20 +105,23 @@ export function buildRoads(osm, ground, scene) {
   scene.add(m); return m;
 }
 
-// 건물: 3km 격자 셀로 묶어서 멀리 있는 셀은 끈다
+// 건물: 3km 격자 셀로 묶어서 멀리 있는 셀은 끈다. 지붕 색은 건물마다 다르게 해 덩어리처럼 뭉개져 보이지 않게 한다.
+const ROOFS = [0xe9d8c4, 0xc8604f, 0x5f89ab, 0x8f9ba7, 0xd8a443, 0xb5c6a0, 0xf0e6dc].map((c) => new THREE.Color(c));
 export function buildBuildings(osm, ground, scene, cell = 3000) {
-  const cells = new Map();
-  const roof = new THREE.Color(0xf6efe6), wallA = new THREE.Color(0xd9cdbd), wallB = new THREE.Color(0xc2b5a6);
+  const cells = new Map(), HX = 1.6;     // 지형 세로 과장(1.5)에 맞춰 건물도 키운다
+  const wall = new THREE.Color(0xf4ece0), tmpW = new THREE.Color();
   for (const b of osm.buildings || []) {
-    const p = b.p; if (p.length < 8) continue;          // 꼭짓점 4개 이상(닫힌 폴리곤 포함)
-    const m = p.length / 2 - 1;                          // 마지막 점은 첫 점과 같다
+    const p = b.p; if (p.length < 8) continue;
+    const m = p.length / 2 - 1;
     let cx = 0, cz = 0, gmin = 1e9;
     for (let i = 0; i < m; i++) { cx += p[i * 2]; cz += p[i * 2 + 1]; gmin = Math.min(gmin, ground(p[i * 2], p[i * 2 + 1])); }
     cx /= m; cz /= m;
     const key = Math.floor(cx / cell) + ',' + Math.floor(cz / cell);
     let c = cells.get(key); if (!c) { c = { pos: [], col: [], idx: [], n: 0, cx: (Math.floor(cx / cell) + .5) * cell, cz: (Math.floor(cz / cell) + .5) * cell }; cells.set(key, c); }
-    const hgt = b.h && b.h > 2 ? Math.min(b.h, 60) : 6;
-    const y0 = gmin - 1, y1 = gmin + hgt;
+    const hgt = (b.h && b.h > 2 ? Math.min(b.h, 60) : 6) * HX;
+    const y0 = gmin - 2, y1 = gmin + hgt;
+    const roof = ROOFS[(Math.abs(Math.round(cx * 7 + cz * 13)) >> 2) % ROOFS.length];
+    tmpW.copy(wall).lerp(roof, .18);
     const ring = []; for (let i = 0; i < m; i++) ring.push(new THREE.Vector2(p[i * 2] - cx, p[i * 2 + 1] - cz));
     let tris; try { tris = THREE.ShapeUtils.triangulateShape(ring.slice(), []); } catch { continue; }
     const base = c.n;
@@ -126,10 +129,10 @@ export function buildBuildings(osm, ground, scene, cell = 3000) {
     for (const t of tris) c.idx.push(base + t[0], base + t[2], base + t[1]);
     for (let i = 0; i < m; i++) {
       const j = (i + 1) % m, a = ring[i], d = ring[j];
-      const wc = Math.abs(d.x - a.x) > Math.abs(d.y - a.y) ? wallA : wallB;
+      const sh = Math.abs(d.x - a.x) > Math.abs(d.y - a.y) ? 1 : .78;       // 면마다 밝기를 달리해 입체감
       const q = c.n;
       c.pos.push(a.x + cx, y1, a.y + cz, d.x + cx, y1, d.y + cz, d.x + cx, y0, d.y + cz, a.x + cx, y0, a.y + cz);
-      for (let k = 0; k < 4; k++) c.col.push(wc.r, wc.g, wc.b);
+      for (let k = 0; k < 4; k++) c.col.push(tmpW.r * sh, tmpW.g * sh, tmpW.b * sh);
       c.idx.push(q, q + 1, q + 2, q, q + 2, q + 3); c.n += 4;
     }
   }
@@ -140,7 +143,7 @@ export function buildBuildings(osm, ground, scene, cell = 3000) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
     g.setIndex(c.n > 65535 ? new THREE.Uint32BufferAttribute(c.idx, 1) : new THREE.Uint16BufferAttribute(c.idx, 1));
-    const m = new THREE.Mesh(g, mat); m.userData = { cx: c.cx, cz: c.cz }; scene.add(m); meshes.push(m);
+    const mm = new THREE.Mesh(g, mat); mm.userData = { cx: c.cx, cz: c.cz }; scene.add(mm); meshes.push(mm);
   }
-  return { meshes, count: (osm.buildings || []).length, update(fx, fz, R = 10000) { for (const m of meshes) m.visible = Math.hypot(m.userData.cx - fx, m.userData.cz - fz) < R; } };
+  return { meshes, count: (osm.buildings || []).length, update(fx, fz, R = 9000) { for (const m of meshes) m.visible = Math.hypot(m.userData.cx - fx, m.userData.cz - fz) < R; } };
 }

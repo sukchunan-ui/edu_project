@@ -73,9 +73,12 @@ function palette(e, slope, shade, lc) {
   if (e > 0 && lc === 2) c = [0.16, 0.46, 0.62];
   else if (e > 3 && lc === 1) c = mix(c, [0.16, 0.36, 0.22], 0.8);
   if (e > 0 && slope > 0.35 && lc !== 2) c = mix(c, [0.52, 0.47, 0.40], Math.min((slope - 0.35) * 1.6, 0.7));
-  const k = Math.min(shade * 1.25, 1);   // 빛이 닿는 면은 따뜻하게, 그늘은 푸르게
+  c = sat(c, 1.35); const k = band(shade);   // 애니메이션풍: 채도를 올리고 빛/그늘을 3단계로 끊는다
   return [c[0] * (COOL[0] + (WARM[0] - COOL[0]) * k), c[1] * (COOL[1] + (WARM[1] - COOL[1]) * k), c[2] * (COOL[2] + (WARM[2] - COOL[2]) * k)];
 }
+const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+const band = (shade) => { const t = Math.min(shade * 1.25, 1); return (ss(0.2, 0.3, t) + ss(0.55, 0.66, t)) / 2; };   // 3단계 셀 셰이딩
+const sat = (c, k) => { const l = c[0] * .3 + c[1] * .59 + c[2] * .11; return [l + (c[0] - l) * k, l + (c[1] - l) * k, l + (c[2] - l) * k]; };
 function mix(a, b, t) { t = Math.min(Math.max(t, 0), 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 
 function buildTerrain(t, scene, landcover) {
@@ -111,7 +114,7 @@ function buildTerrain(t, scene, landcover) {
       const k = (z * V + x) * 3;
       pos[k] = gx * cell; pos[k + 1] = y; pos[k + 2] = gz * cell;
       col[k] = rgb[0]; col[k + 1] = rgb[1]; col[k + 2] = rgb[2];
-      const kk = Math.min(shade * 1.25, 1), sh = 1.5; shd[k] = sh * (COOL[0] + (WARM[0] - COOL[0]) * kk); shd[k + 1] = sh * (COOL[1] + (WARM[1] - COOL[1]) * kk); shd[k + 2] = sh * (COOL[2] + (WARM[2] - COOL[2]) * kk);
+      const kk = band(shade), sh = 1.7; shd[k] = sh * (COOL[0] + (WARM[0] - COOL[0]) * kk); shd[k + 1] = sh * (COOL[1] + (WARM[1] - COOL[1]) * kk); shd[k + 2] = sh * (COOL[2] + (WARM[2] - COOL[2]) * kk);
       const u = (z * V + x) * 2; uv[u] = (gx * step - pxMin) / (pxMax - pxMin); uv[u + 1] = 1 - (gz * step - pyMin) / (pyMax - pyMin);
       if (e > 0) hasLand = true;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
@@ -171,24 +174,60 @@ function buildSeaSky(world, scene) {
   return { sea, sky };
 }
 
+// ---------- 구름 (로우폴리, 천천히 흐름) ----------
+function buildClouds(world) {
+  const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0xfff3e6, flatShading: true, emissive: 0xffc9a0, emissiveIntensity: .35 });
+  const geo = new THREE.IcosahedronGeometry(1, 1), list = [];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++) {
+    const c = new THREE.Group(), n = 4 + Math.floor(rnd() * 4), w = 500 + rnd() * 700;
+    for (let j = 0; j < n; j++) { const m = new THREE.Mesh(geo, mat); const r = w * (.28 + rnd() * .3); m.scale.set(r, r * .55, r * .8); m.position.set((j - n / 2) * w * .32, rnd() * w * .1, (rnd() - .5) * w * .3); c.add(m); }
+    c.position.set(rnd() * world.sizeX * 1.6 - world.sizeX * .3, 1300 + rnd() * 900, rnd() * world.sizeZ * 1.6 - world.sizeZ * .3);
+    g.add(c); list.push(c);
+  }
+  return { g, update(dt, fx, fz) { for (const c of list) { c.position.x += dt * 18; if (c.position.x - fx > 36000) c.position.x -= 72000; } } };
+}
+
 // ---------- 드론 ----------
 function buildDrone() {
-  const g = new THREE.Group();
-  const body = new THREE.MeshBasicMaterial({ color: 0xf4f6ff });
-  const dark = new THREE.MeshBasicMaterial({ color: 0x20253a });
-  const glow = new THREE.MeshBasicMaterial({ color: 0x7cf5d0 });
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.8, 3.4), body));
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.5), glow); nose.position.set(0, 0, -1.8); g.add(nose);
-  const rotors = [];
-  for (const [x, z] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x) * 1.1, .18, .3), dark);
-    arm.position.set(x / 2, 0, z / 2); arm.rotation.y = Math.atan2(-z, x) * 0 + Math.atan2(z, x) * -1; g.add(arm);
-    const r = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, .08, 16),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .35 }));
-    r.position.set(x, .35, z); g.add(r); rotors.push(r);
+  // 접이식 쿼드콥터(맵 위에서 보이는 크기로 키움). 기수는 -z 방향.
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const shell = new THREE.MeshStandardMaterial({ color: 0xe9edf2, roughness: .38, metalness: .15 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: .5, metalness: .3 });
+  const grey = new THREE.MeshStandardMaterial({ color: 0x8b929c, roughness: .45, metalness: .4 });
+  const lens = new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: .1, metalness: .8 });
+  const M = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); body.add(m); return m; };
+  // 동체: 아래 몸통 + 둥근 윗덮개 + 배터리 뒷부분
+  M(new THREE.BoxGeometry(.46, .17, .86), shell, 0, 0, .02);
+  const top = M(new THREE.CapsuleGeometry(.17, .46, 6, 14), shell, 0, .1, .0); top.rotation.x = Math.PI / 2; top.scale.set(1.15, 1, .75);
+  M(new THREE.BoxGeometry(.3, .1, .22), dark, 0, .02, .46);
+  M(new THREE.BoxGeometry(.2, .035, .5), dark, 0, .17, .02);          // 상판 벤트
+  // 짐벌 카메라 (코 아래)
+  const gimbal = new THREE.Group(); gimbal.position.set(0, -.08, -.46); body.add(gimbal);
+  const gh = new THREE.Mesh(new THREE.SphereGeometry(.12, 20, 14), dark); gimbal.add(gh);
+  const gl = new THREE.Mesh(new THREE.CylinderGeometry(.065, .075, .1, 18), lens); gl.rotation.x = Math.PI / 2; gl.position.z = -.1; gimbal.add(gl);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(.05, 18), new THREE.MeshBasicMaterial({ color: 0x5aa6ff })); glass.position.z = -.152; glass.rotation.y = Math.PI; gimbal.add(glass);
+  // 착륙 다리
+  for (const x of [-.18, .18]) { const l = M(new THREE.BoxGeometry(.04, .14, .05), grey, x, -.1, .34); l.rotation.z = x > 0 ? -.25 : .25; }
+  // 암 + 모터 + 프로펠러
+  const rotors = [], lights = [];
+  const spec = [[-1, -1, 0xff3b3b], [1, -1, 0xff3b3b], [-1, 1, 0x3bff8a], [1, 1, 0x3bff8a]];   // x, z(앞=-1), 항법등
+  for (const [sx, sz, col] of spec) {
+    const ax = sx * .62, az = sz * (sz < 0 ? .5 : .46);
+    const len = Math.hypot(ax, az), arm = M(new THREE.BoxGeometry(len, .07, .1), shell, ax / 2, .0, az / 2);
+    arm.rotation.y = -Math.atan2(az, ax);
+    M(new THREE.CylinderGeometry(.095, .1, .14, 16), dark, ax, .05, az);
+    M(new THREE.CylinderGeometry(.04, .04, .08, 10), grey, ax, .15, az);
+    const prop = new THREE.Group(); prop.position.set(ax, .2, az); body.add(prop);
+    const bm = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: .6 });
+    for (let i = 0; i < 2; i++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(.7, .012, .07), bm); bl.rotation.y = i * Math.PI; bl.position.x = 0; prop.add(bl); }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(.36, 28), new THREE.MeshBasicMaterial({ color: 0xdfe8f5, transparent: true, opacity: .2, side: THREE.DoubleSide, depthWrite: false }));
+    disc.rotation.x = -Math.PI / 2; disc.position.y = .005; prop.add(disc);
+    rotors.push(prop);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), new THREE.MeshBasicMaterial({ color: col })); led.position.set(ax * 1.08, .0, az * 1.08); body.add(led); lights.push(led);
   }
-  g.scale.setScalar(2.2);
-  return { g, rotors };
+  g.scale.setScalar(5.5);
+  return { g, body, rotors, gimbal, blink(t) { const on = (t % 1.2) < .5; lights.forEach((l) => { l.visible = on || l.material.color.g > .8; }); } };
 }
 
 // ---------- 입력 ----------
@@ -303,7 +342,10 @@ function drawTape(g, hd) {
   const roads = osm ? buildRoads(osm, world.ground, scene) : null;
   const bldg = osm ? buildBuildings(osm, world.ground, scene) : null;
   window.__osm = { roads: !!roads, buildings: bldg ? bldg.count : 0 };
+  const clouds = buildClouds(world); scene.add(clouds.g);
   const drone = buildDrone(); scene.add(drone.g);
+  scene.add(new THREE.HemisphereLight(0xffe6cf, 0x56688a, 1.6));
+  const sunL = new THREE.DirectionalLight(0xffcf9a, 3.2); sunL.position.copy(SUN).multiplyScalar(100); scene.add(sunL);
 
   // 시작 위치: 데이터에서 가장 높은 곳(= 마니산 일대)의 동쪽 2.5km 상공, 서쪽을 바라봄
   let best = 0, bi = 0;
@@ -415,7 +457,9 @@ function drawTape(g, hd) {
 
     drone.g.position.set(S.x, S.y, S.z);
     drone.g.rotation.set(S.pitchV, S.yaw, S.bank, 'YXZ');
-    for (const r of drone.rotors) r.rotation.y += dt * 60;
+    for (const r of drone.rotors) r.rotation.y += dt * 70;
+    clouds.update(dt, S.x, S.z);
+    drone.blink(time); drone.gimbal.rotation.x = -S.pitchV * .8 - .05;
 
     // 카메라: 모드별 연출
     if (mode === 2) camYaw += dt * 0.45;                         // 궤도: 천천히 회전

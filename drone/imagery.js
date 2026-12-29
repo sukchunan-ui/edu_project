@@ -19,6 +19,18 @@ export const PROVIDERS = {
   },
 };
 
+// 사진을 애니메이션풍으로: 채도를 올리고 색을 단계로 끊는다
+function toonMat(tex) {
+  const m = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, fog: true });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(.299,.587,.114));
+        c = mix(vec3(l), c, 1.8); c = pow(max(c, vec3(0.)), vec3(.72)); c = c * .95 + .02;
+        c = mix(c, floor(c * 6. + .5) / 6., .45); diffuseColor.rgb = c; }`);
+  };
+  return m;
+}
+
 export function createImagery({ chunks, px0, py0, tile = 256, step, chunkCells, getFocus }) {
   let prov = null, key = '';
   const queue = []; let active = 0, gen = 0;
@@ -54,7 +66,7 @@ export function createImagery({ chunks, px0, py0, tile = 256, step, chunkCells, 
   function apply(c, tex) {
     const old = c.mesh.material;
     if (tex) {
-      c.mesh.material = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, fog: true });
+      c.mesh.material = toonMat(tex);
       c.mesh.geometry.setAttribute('color', c.shadeAttr);
     } else {
       c.mesh.material = c.baseMat; c.mesh.geometry.setAttribute('color', c.palAttr);
@@ -92,7 +104,7 @@ export function createImagery({ chunks, px0, py0, tile = 256, step, chunkCells, 
     c.nearTex.dispose(); c.nearTex = null; c.hasNear = false;
     // 렌더에 쓰던 near 머티리얼을 base 텍스처로 교체
     const old = c.mesh.material;
-    c.mesh.material = new THREE.MeshBasicMaterial({ map: c.baseTex, vertexColors: true, fog: true });
+    c.mesh.material = toonMat(c.baseTex);
     if (old !== c.baseMat) { old.dispose(); }
   }
 

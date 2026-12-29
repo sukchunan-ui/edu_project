@@ -66,7 +66,9 @@ kbd{font:600 12px var(--font);padding:3px 7px;border-radius:6px;background:#fffa
 .pill{position:absolute;border-radius:999px;padding:8px 14px;display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
 .pill b{font-weight:700}.pill em{font-style:normal;color:var(--ink2);font-size:12px}
 #hud-pos{left:16px;top:calc(14px + env(safe-area-inset-top))}
-#hud-pos b{font-weight:600;font-size:12px;letter-spacing:.01em}
+#hud-pos{flex-direction:column;align-items:flex-start;gap:1px;border-radius:16px;padding:7px 14px}
+#hud-pos b{font-weight:800;font-size:15px;letter-spacing:-.02em}
+#hud-pos em{font-size:11px}
 #hud-wp{left:50%;transform:translateX(-50%);top:calc(100px + env(safe-area-inset-top))}
 #hud-wp .dot{width:9px;height:9px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 4px rgba(242,107,122,.25)}
 #side{position:absolute;right:16px;top:calc(14px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px}
@@ -90,10 +92,10 @@ kbd{font:600 12px var(--font);padding:3px 7px;border-radius:6px;background:#fffa
   #hud-wp{top:calc(128px + env(safe-area-inset-top))}
   #toast{bottom:calc(240px + env(safe-area-inset-bottom))}}
 @media (max-width:640px){
-  #tapewrap{left:16px;transform:none;width:calc(100vw - 116px);top:calc(54px + env(safe-area-inset-top))}
+  #tapewrap{left:16px;transform:none;width:calc(100vw - 116px);top:calc(72px + env(safe-area-inset-top))}
   #hud-pos{font-size:11px}
   #side{top:calc(14px + env(safe-area-inset-top))}
-  #gauge{top:calc(112px + env(safe-area-inset-top));left:16px;transform:none}
+  #gauge{top:calc(138px + env(safe-area-inset-top));left:16px;transform:none}
   #hud-wp{left:16px;transform:none;top:calc(166px + env(safe-area-inset-top))}
 }
 
@@ -107,3 +109,12 @@ kbd{font:600 12px var(--font);padding:3px 7px;border-radius:6px;background:#fffa
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .mini,.seg button{min-height:44px}.cta{min-height:52px}.icon{min-height:58px}
 @media (hover:none){.seg button{padding:8px 14px}}
+
+/* 장소 이름표와 미니맵 */
+#tags{position:absolute;inset:0;overflow:hidden}
+.tag{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;margin:-30px 0 0 -10px;padding:5px 10px 5px 8px;border-radius:999px;background:rgba(16,38,63,.82);color:#f6ecda;font-size:12px;font-weight:700;white-space:nowrap;will-change:transform;box-shadow:0 6px 16px -6px rgba(0,0,0,.5)}
+.tag i{font-style:normal;color:var(--dusk);font-size:12px}.tag em{font-style:normal;font-weight:600;color:#b9c6d6;font-size:11px}
+.tag::after{content:"";position:absolute;left:14px;bottom:-5px;border:5px solid transparent;border-top-color:rgba(16,38,63,.82);border-bottom:0}
+#mini{position:absolute;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:184px;height:auto;border-radius:18px;border:2px solid rgba(255,255,255,.75);box-shadow:0 10px 30px -12px rgba(60,30,10,.5);background:var(--sand)}
+@media (pointer:coarse){#mini{width:112px;bottom:auto;top:calc(236px + env(safe-area-inset-top));border-radius:14px}}
+@media (max-width:640px){#hud-pos{left:16px}}

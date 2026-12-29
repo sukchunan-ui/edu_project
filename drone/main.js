@@ -56,7 +56,11 @@ function makeWorld(t) {
     const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * py / N))) * 180 / Math.PI;
     return { lat, lon };
   };
-  return { ground, toLonLat, sizeX: W * mpp, sizeZ: H * mpp };
+  const fromLonLat = (lat, lon) => {
+    const px = (lon + 180) / 360 * N, py = (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * N;
+    return { x: (px - px0) * mpp, z: (py - py0) * mpp };
+  };
+  return { ground, toLonLat, fromLonLat, sizeX: W * mpp, sizeZ: H * mpp };
 }
 
 // ---------- 지형 메시 (색은 정점에 굽는다: 모바일에서 가장 저렴) ----------
@@ -110,7 +114,7 @@ function buildTerrain(t, scene, landcover) {
       const shade = Math.max((nx * SUN.x + ny * SUN.y + nz * SUN.z) / l, 0);
       const slope = Math.hypot(nx, nz) / ny;
       const rgb = palette(e, slope, shade, landcover ? landcover[Math.min(gz * step, H - 1) * W + Math.min(gx * step, W - 1)] : 0);
-      const y = (e <= 0 ? Math.max(e, -60) * 0.5 : e) * EXAG;
+      const y = e <= 0 ? -20 + Math.max(e, -60) * 0.25 : e * EXAG;   // 해저는 해수면(0)에서 20m 이상 아래: 깊이 버퍼 z-파이팅 방지
       const k = (z * V + x) * 3;
       pos[k] = gx * cell; pos[k + 1] = y; pos[k + 2] = gz * cell;
       col[k] = rgb[0]; col[k + 1] = rgb[1]; col[k + 2] = rgb[2];
@@ -318,7 +322,7 @@ function drawTape(g, hd) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, IS_TOUCH ? 1.5 : 2));
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(FOG, 3000, 38000);
-  const camera = new THREE.PerspectiveCamera(62, 1, 2, 180000);
+  const camera = new THREE.PerspectiveCamera(62, 1, 8, 160000);
   const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
 
@@ -332,16 +336,17 @@ function drawTape(g, hd) {
   const { sea, sky } = buildSeaSky(world, scene);
   // OSM 데이터가 없으면 시작 화면에서 이 브라우저로 직접 내려받을 수 있다
   const ob = $('osmbtn'), om = $('osmmsg');
-  if (osm) { ob.textContent = '도로·건물 다시 받기'; om.textContent = '도로·건물 적용됨'; }
+  if (osm) { ob.classList.add('hidden'); om.textContent = '적용됨'; }
   ob.addEventListener('click', async () => {
     ob.disabled = true;
     try {
-      if (osm) await clearOSM();
       await fetchOSM({ bbox: [37.50, 126.20, 37.80, 126.72], px0: terrain.meta.x0 * 256, py0: terrain.meta.y0 * 256, mpp: terrain.mpp },
         (f) => { om.textContent = `내려받는 중… ${Math.round(f * 100)}%`; });
       om.textContent = '완료, 새로고침합니다'; location.reload();
     } catch (e) { om.textContent = e.message; ob.disabled = false; }
   });
+  const placesRaw = await (await fetch('data/places.json')).json().catch(() => ({ places: [] }));
+  const places = placesRaw.places.map((p) => { const w = world.fromLonLat(p.lat, p.lon); return { ...p, x: w.x, z: w.z, y: world.ground(w.x, w.z) }; });
   const roads = osm ? buildRoads(osm, world.ground, scene) : null;
   const bldg = osm ? buildBuildings(osm, world.ground, scene) : null;
   window.__osm = { roads: !!roads, buildings: bldg ? bldg.count : 0 };
@@ -374,7 +379,7 @@ function drawTape(g, hd) {
     if (p && p.needsKey) { localStorage.setItem('vworldKey', keyIn.value.trim()); if (!keyIn.value.trim()) { imagery.set(null); $('credimg').innerHTML = ''; return; } }
     imagery.set(p, keyIn.value.trim());
     $('credimg').innerHTML = p ? `<b>사진</b> · ${p.credit}` : '';
-    if (roads) roads.visible = !p;
+
   };
   const seg = $('seg'), SEGL = { none: '색칠', eox: '위성', vworld: '실사' };
   for (const o of sel.options) {
@@ -391,7 +396,6 @@ function drawTape(g, hd) {
   });
   applyImg();
   let imgT = 0;
-  if (roads) roads.visible = !PROVIDERS[sel.value];
 
   // 데모 투어: 데이터에서 찾은 높은 봉우리를 순회 (실제 명소 좌표는 확정 후 교체 예정)
   const peaks = findPeaks(terrain, 6);
@@ -439,6 +443,54 @@ function drawTape(g, hd) {
   const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
 
   let tourDist = 0, tourBrg = 0, vsp = 0;
+  // ---- 장소 이름표와 미니맵 ----
+  const tagsEl = $('tags'), tagPool = [];
+  const tagFor = (i) => { if (!tagPool[i]) { const d = document.createElement('div'); d.className = 'tag'; d.innerHTML = '<i></i><b></b><em></em>'; tagsEl.appendChild(d); tagPool[i] = d; } return tagPool[i]; };
+  const KIND_ICON = { 산: '▲', 절: '卍', 유적: '◆', 해변: '≈', 마을: '■', 섬: '●', 전망: '☼', 계곡: '∿', 포구: '⚓', 갯벌: '≈', 숲: '♣' };
+  const v3 = new THREE.Vector3(), MINI_W = 224, MINI_H = Math.round(224 * terrain.H / terrain.W);
+  const base = document.createElement('canvas'); base.width = MINI_W; base.height = MINI_H;
+  { const g = base.getContext('2d'), im = g.createImageData(MINI_W, MINI_H);
+    for (let y = 0; y < MINI_H; y++) for (let x = 0; x < MINI_W; x++) {
+      const e = terrain.h[Math.floor(y / MINI_H * terrain.H) * terrain.W + Math.floor(x / MINI_W * terrain.W)] , k = (y * MINI_W + x) * 4;
+      const c = e <= 0 ? [58, 118, 140] : e < 40 ? [196, 220, 160] : e < 200 ? [120, 168, 110] : [176, 160, 120];
+      const lit = e > 0 ? 1 - Math.min(e / 900, .35) : 1; im.data.set([c[0] * lit, c[1] * lit, c[2] * lit, 255], k);
+    } g.putImageData(im, 0, 0); }
+  const miniG = $('mini').getContext('2d');
+  function drawMini() {
+    const cw = $('mini').width, ch = $('mini').height, sx = cw / world.sizeX, sz = ch / world.sizeZ;
+    miniG.clearRect(0, 0, cw, ch); miniG.drawImage(base, 0, 0, cw, ch);
+    miniG.fillStyle = 'rgba(16,38,63,.75)'; miniG.font = '600 11px sans-serif'; miniG.textAlign = 'left';
+    for (const p of places) { miniG.beginPath(); miniG.arc(p.x * sx, p.z * sz, 2.6, 0, 7); miniG.fill(); }
+    const px = S.x * sx, pz = S.z * sz;
+    miniG.save(); miniG.translate(px, pz); miniG.rotate(-S.yaw);       // 위쪽 = 북쪽, 드론 방향 표시
+    miniG.fillStyle = 'rgba(255,180,84,.35)'; miniG.beginPath(); miniG.moveTo(0, 0); miniG.arc(0, 0, 36, -Math.PI / 2 - .55, -Math.PI / 2 + .55); miniG.fill();
+    miniG.fillStyle = '#f26b7a'; miniG.strokeStyle = '#fff'; miniG.lineWidth = 2; miniG.beginPath(); miniG.moveTo(0, -8); miniG.lineTo(6, 7); miniG.lineTo(0, 3); miniG.lineTo(-6, 7); miniG.closePath(); miniG.stroke(); miniG.fill();
+    miniG.restore();
+  }
+  const DIR8 = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+  function nearestPlace() {
+    let best = null, bd = 1e9;
+    for (const p of places) { const d = Math.hypot(p.x - S.x, p.z - S.z); if (d < bd) { bd = d; best = p; } }
+    return { p: best, d: bd };
+  }
+  function updateTags() {
+    const W2 = innerWidth, H2 = innerHeight, shown = [];
+    const cand = places.map((p) => ({ p, d: Math.hypot(p.x - S.x, p.z - S.z, (p.y - S.y) * .3) })).filter((c) => c.d < 20000).sort((a, b) => a.d - b.d);
+    let n = 0;
+    for (const c of cand) {
+      if (n >= 9) break;
+      v3.set(c.p.x, c.p.y + 40, c.p.z).project(camera);
+      if (v3.z > 1 || Math.abs(v3.x) > 1.05 || v3.y < -1 || v3.y > 0.92) continue;
+      const x = (v3.x * .5 + .5) * W2, y = (-v3.y * .5 + .5) * H2;
+      if (shown.some((o) => Math.abs(o[0] - x) < 130 && Math.abs(o[1] - y) < 34)) continue;
+      shown.push([x, y]);
+      const t = tagFor(n++); t.style.display = ''; t.style.transform = `translate(${x}px,${y}px)`;
+      t.children[0].textContent = KIND_ICON[c.p.kind] || '●'; t.children[1].textContent = c.p.name;
+      t.children[2].textContent = c.d < 1500 ? '' : (c.d / 1000).toFixed(1) + 'km';
+      t.style.opacity = String(Math.max(.55, Math.min(1, 1.6 - c.d / 14000)));
+    }
+    for (let i = n; i < tagPool.length; i++) tagPool[i].style.display = 'none';
+  }
   const gndNow = () => world.ground(S.x, S.z);
   function tick(now) {
     requestAnimationFrame(tick);
@@ -497,10 +549,11 @@ function drawTape(g, hd) {
     }
     rings.forEach((r, i) => { r.material = i === wp && tour ? ringNext : ringMat; r.lookAt(camera.position); });
 
-    imgT += dt; if (imgT > 0.4) { imgT = 0; imagery.update(); if (bldg) bldg.update(S.x, S.z); for (const ch of tb.chunks) ch.mesh.visible = Math.hypot(ch.cx - S.x, ch.cz - S.z) < 32000; }
+    imgT += dt; if (imgT > 0.4) { imgT = 0; imagery.update(); if (bldg) bldg.update(S.x, S.z, IS_TOUCH ? 5000 : 9000); for (const ch of tb.chunks) ch.mesh.visible = Math.hypot(ch.cx - S.x, ch.cz - S.z) < 32000; }
     sea.material.uniforms.uT.value = time;
     sky.position.copy(camera.position); sea.position.x = camera.position.x; sea.position.z = camera.position.z;
     renderer.render(scene, camera);
+    if (running) updateTags();
 
     hudT += dt;
     if (running && mode === 1) drawPFD(pfd, S, vsp, gnd);
@@ -514,7 +567,11 @@ function drawTape(g, hd) {
       el('hud-hdg').textContent = CARD[Math.round(hd / 45) % 8]; elU('hud-hdg').textContent = Math.round(hd) + '°';
       if (tour) { const km = tourDist / 1000, rel = Math.round(tourBrg * 180 / Math.PI);
         el('hud-wp').textContent = `${wp + 1}/${peaks.length} · ${km.toFixed(1)}km`; elU('hud-wp').textContent = Math.abs(rel) < 10 ? '정면' : (rel > 0 ? '좌 ' : '우 ') + Math.abs(rel) + '°'; }
-      el('hud-pos').textContent = `${ll.lat.toFixed(4)}°N  ${ll.lon.toFixed(4)}°E`;
+      const np = nearestPlace();
+      if (np.p) { const ang = (Math.atan2(S.x - np.p.x, -(S.z - np.p.z)) * 180 / Math.PI + 360) % 360;
+        el('hud-pos').textContent = np.d < 600 ? `${np.p.name} 상공` : `${np.p.name}에서 ${DIR8[Math.round(ang / 45) % 8]}쪽 ${np.d < 1000 ? Math.round(np.d) + 'm' : (np.d / 1000).toFixed(1) + 'km'}`; }
+      elU('hud-pos').textContent = `${ll.lat.toFixed(4)}°N ${ll.lon.toFixed(4)}°E`;
+      drawMini();
     }
   }
   requestAnimationFrame(tick);

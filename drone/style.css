@@ -105,3 +105,5 @@ kbd{font:600 11px var(--font);padding:3px 7px;border-radius:6px;background:#fffa
 .sheet b{color:var(--ink);margin-right:6px}.sheet a{color:var(--sea);font-weight:600}
 .sheet .mini{margin-top:10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.mini,.seg button{min-height:44px}.cta{min-height:52px}.icon{min-height:58px}
+@media (hover:none){.seg button{padding:8px 14px}}

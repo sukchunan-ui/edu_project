@@ -176,16 +176,19 @@ function buildSeaSky(world, scene) {
 
 // ---------- 구름 (로우폴리, 천천히 흐름) ----------
 function buildClouds(world) {
-  const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0xfff3e6, flatShading: true, emissive: 0xffc9a0, emissiveIntensity: .35 });
-  const geo = new THREE.IcosahedronGeometry(1, 1), list = [];
+  const mat = new THREE.MeshLambertMaterial({ color: 0xfff3e6, flatShading: true, emissive: 0xffc9a0, emissiveIntensity: .35 });
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 46; i++) {
-    const c = new THREE.Group(), n = 4 + Math.floor(rnd() * 4), w = 500 + rnd() * 700;
-    for (let j = 0; j < n; j++) { const m = new THREE.Mesh(geo, mat); const r = w * (.28 + rnd() * .3); m.scale.set(r, r * .55, r * .8); m.position.set((j - n / 2) * w * .32, rnd() * w * .1, (rnd() - .5) * w * .3); c.add(m); }
-    c.position.set(rnd() * world.sizeX * 1.6 - world.sizeX * .3, 1300 + rnd() * 900, rnd() * world.sizeZ * 1.6 - world.sizeZ * .3);
-    g.add(c); list.push(c);
+  const N = IS_TOUCH ? 22 : 46, puffs = [];
+  for (let i = 0; i < N; i++) {
+    const n = 4 + Math.floor(rnd() * 4), w = 500 + rnd() * 700;
+    const cx = rnd() * world.sizeX * 1.6 - world.sizeX * .3, cy = 1300 + rnd() * 900, cz = rnd() * world.sizeZ * 1.6 - world.sizeZ * .3;
+    for (let j = 0; j < n; j++) { const r = w * (.28 + rnd() * .3); puffs.push([cx + (j - n / 2) * w * .32, cy + rnd() * w * .1, cz + (rnd() - .5) * w * .3, r]); }
   }
-  return { g, update(dt, fx, fz) { for (const c of list) { c.position.x += dt * 18; if (c.position.x - fx > 36000) c.position.x -= 72000; } } };
+  const im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat, puffs.length), m = new THREE.Matrix4();
+  puffs.forEach((p, i) => { m.compose(new THREE.Vector3(p[0], p[1], p[2]), new THREE.Quaternion(), new THREE.Vector3(p[3], p[3] * .55, p[3] * .8)); im.setMatrixAt(i, m); });
+  im.frustumCulled = false;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return { g: im, update(dt) { if (!calm) im.position.x = (im.position.x + dt * 18) % 40000; } };
 }
 
 // ---------- 드론 ----------
@@ -375,12 +378,17 @@ function drawTape(g, hd) {
   };
   const seg = $('seg'), SEGL = { none: '색칠', eox: '위성', vworld: '실사' };
   for (const o of sel.options) {
-    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.textContent = SEGL[o.value] || o.textContent; b.dataset.v = o.value;
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.tabIndex = o.value === sel.value ? 0 : -1; b.textContent = SEGL[o.value] || o.textContent; b.dataset.v = o.value;
     b.addEventListener('click', () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); }); seg.appendChild(b);
   }
-  const syncSeg = () => seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === sel.value)));
+  const syncSeg = () => seg.querySelectorAll('button').forEach((b) => { const on = b.dataset.v === sel.value; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
   sel.addEventListener('change', () => { syncSeg(); applyImg(); }); keyIn.addEventListener('change', applyImg);
   syncSeg();
+  seg.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.code)) return;
+    const bs = [...seg.querySelectorAll('button')], i = bs.findIndex((b) => b.dataset.v === sel.value), n = bs[(i + (e.code === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
+    n.click(); n.focus(); e.preventDefault();
+  });
   applyImg();
   let imgT = 0;
   if (roads) roads.visible = !PROVIDERS[sel.value];
@@ -407,11 +415,23 @@ function drawTape(g, hd) {
   addEventListener('keydown', (e) => { if (e.code === 'KeyV') setMode(mode + 1); if (e.code === 'KeyT') setTour(!tour); if (['KeyW','KeyA','KeyS','KeyD'].includes(e.code) && tour) setTour(false); });
   const pfd = $('pfd').getContext('2d'), tapeG = $('tape').getContext('2d');
 
-  $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
+  if (PROVIDERS[sel.value]) {                       // 사진이 얼룩져 보이지 않도록 가까운 청크가 준비될 때까지 잠깐 기다린다
+    $('loadmsg').textContent = '지표 사진 불러오는 중';
+    const t0 = performance.now();
+    while (performance.now() - t0 < 15000) {
+      imagery.update();
+      const f = imagery.readiness(); $('bar').style.width = Math.round(f * 100) + '%';
+      if (f >= 0.9) break;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+  $('loading').classList.add('hidden'); $('start').classList.remove('hidden'); $('go').focus({ preventScroll: true });
   let running = false;
   $('go').addEventListener('click', () => { $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); running = true; setMode(mode); });
-  $('about').addEventListener('click', () => $('credits').classList.remove('hidden'));
-  $('closecred').addEventListener('click', () => $('credits').classList.add('hidden'));
+  const openCred = () => { $('credits').classList.remove('hidden'); $('closecred').focus(); };
+  const closeCred = () => { $('credits').classList.add('hidden'); $('about').focus(); };
+  $('about').addEventListener('click', openCred); $('closecred').addEventListener('click', closeCred);
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('credits').classList.contains('hidden')) closeCred(); });
 
   const el = (id) => $(id).querySelector('b'), elU = (id) => $(id).querySelector('em');
   const CARD = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -498,5 +518,6 @@ function drawTape(g, hd) {
     }
   }
   requestAnimationFrame(tick);
+  window.__perf = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tex: renderer.info.memory.textures });
   window.__game = { S, renderer, scene, camera, stop() { renderer.setAnimationLoop(null); } };
 })();

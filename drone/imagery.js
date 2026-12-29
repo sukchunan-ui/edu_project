@@ -119,6 +119,12 @@ export function createImagery({ chunks, px0, py0, tile = 256, step, chunkCells, 
         apply(c, null);
       }
     },
+    // 드론 주변 청크 중 기본 사진이 올라온 비율 (시작 전에 기다리는 용도)
+    readiness() {
+      const f = getFocus(); let need = 0, have = 0;
+      for (const c of chunks) { if (!c.hasLand || Math.hypot(f.x - c.cx, f.z - c.cz) > 12000) continue; need++; if (c.baseTex) have++; }
+      return need ? have / need : 1;
+    },
     update() {
       if (!prov) return;
       const f = getFocus(); const now = performance.now();

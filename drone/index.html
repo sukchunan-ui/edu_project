@@ -19,10 +19,10 @@
   <p id="loadmsg">지형 데이터 불러오는 중</p>
 </div>
 
-<main id="start" class="intro hidden">
+<main id="start" class="intro hidden" aria-labelledby="ttl">
   <header>
     <p class="kicker">서해 · 경기도 강화군</p>
-    <h1>강화도<br>하늘길</h1>
+    <h1 id="ttl">강화도<br>하늘길</h1>
     <p class="lede">마니산 능선에서 출발해 갯벌과 섬들을 내려다보며 날아 보세요.</p>
   </header>
 
@@ -56,7 +56,7 @@
 </main>
 
 <div id="hud" class="hidden">
-  <div id="tapewrap"><canvas id="tape" width="720" height="84"></canvas>
+  <div id="tapewrap"><canvas id="tape" width="720" height="84" role="img" aria-label="나침반"></canvas>
     <div id="hud-hdg" class="tapetxt"><b>N</b><em>0°</em></div></div>
 
   <div id="gauge">

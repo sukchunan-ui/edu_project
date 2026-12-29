@@ -497,7 +497,7 @@ function drawTape(g, hd) {
     }
     rings.forEach((r, i) => { r.material = i === wp && tour ? ringNext : ringMat; r.lookAt(camera.position); });
 
-    imgT += dt; if (imgT > 0.4) { imgT = 0; imagery.update(); if (bldg) bldg.update(S.x, S.z); }
+    imgT += dt; if (imgT > 0.4) { imgT = 0; imagery.update(); if (bldg) bldg.update(S.x, S.z); for (const ch of tb.chunks) ch.mesh.visible = Math.hypot(ch.cx - S.x, ch.cz - S.z) < 32000; }
     sea.material.uniforms.uT.value = time;
     sky.position.copy(camera.position); sea.position.x = camera.position.x; sea.position.z = camera.position.z;
     renderer.render(scene, camera);

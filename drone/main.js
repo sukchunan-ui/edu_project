@@ -60,7 +60,8 @@ function makeWorld(t) {
 }
 
 // ---------- 지형 메시 (색은 정점에 굽는다: 모바일에서 가장 저렴) ----------
-const SUN = new THREE.Vector3(-0.55, 0.62, -0.45).normalize();
+const SUN = new THREE.Vector3(-0.78, 0.38, -0.50).normalize();   // 낮은 태양: 긴 그림자, 노을빛
+const WARM = [1.18, 1.0, 0.8], COOL = [0.52, 0.6, 0.78];
 function palette(e, slope, shade, lc) {
   // e: 실제 고도(m). 반환 [r,g,b] 0..1
   let c;
@@ -72,8 +73,8 @@ function palette(e, slope, shade, lc) {
   if (e > 0 && lc === 2) c = [0.16, 0.46, 0.62];
   else if (e > 3 && lc === 1) c = mix(c, [0.16, 0.36, 0.22], 0.8);
   if (e > 0 && slope > 0.35 && lc !== 2) c = mix(c, [0.52, 0.47, 0.40], Math.min((slope - 0.35) * 1.6, 0.7));
-  const s = 0.38 + 0.82 * shade;
-  return [c[0] * s, c[1] * s, c[2] * s];
+  const k = Math.min(shade * 1.25, 1);   // 빛이 닿는 면은 따뜻하게, 그늘은 푸르게
+  return [c[0] * (COOL[0] + (WARM[0] - COOL[0]) * k), c[1] * (COOL[1] + (WARM[1] - COOL[1]) * k), c[2] * (COOL[2] + (WARM[2] - COOL[2]) * k)];
 }
 function mix(a, b, t) { t = Math.min(Math.max(t, 0), 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 
@@ -110,7 +111,7 @@ function buildTerrain(t, scene, landcover) {
       const k = (z * V + x) * 3;
       pos[k] = gx * cell; pos[k + 1] = y; pos[k + 2] = gz * cell;
       col[k] = rgb[0]; col[k + 1] = rgb[1]; col[k + 2] = rgb[2];
-      const sh = 1.1 + 0.5 * shade; shd[k] = shd[k + 1] = shd[k + 2] = sh;
+      const kk = Math.min(shade * 1.25, 1), sh = 1.5; shd[k] = sh * (COOL[0] + (WARM[0] - COOL[0]) * kk); shd[k + 1] = sh * (COOL[1] + (WARM[1] - COOL[1]) * kk); shd[k + 2] = sh * (COOL[2] + (WARM[2] - COOL[2]) * kk);
       const u = (z * V + x) * 2; uv[u] = (gx * step - pxMin) / (pxMax - pxMin); uv[u + 1] = 1 - (gz * step - pyMin) / (pyMax - pyMin);
       if (e > 0) hasLand = true;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
@@ -132,7 +133,7 @@ function buildTerrain(t, scene, landcover) {
 }
 
 // ---------- 바다·하늘 ----------
-const FOG = new THREE.Color(0xbfd8e8);
+const FOG = new THREE.Color(0xf0d6bd);
 function buildSeaSky(world, scene) {
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
@@ -141,9 +142,10 @@ function buildSeaSky(world, scene) {
       vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
       fragmentShader: `uniform float uT; uniform vec3 uFog; uniform float uNear, uFar; varying vec3 vW;
         void main(){
-          float w = sin(vW.x*.012+uT*.9)*sin(vW.z*.015-uT*.7) + sin((vW.x+vW.z)*.006+uT*.5);
-          vec3 c = mix(vec3(.09,.38,.52), vec3(.20,.58,.70), .5+.25*w);
-          c += pow(max(w,0.),3.)*.06;
+          float w = .6*sin(vW.x*.012+uT*.9+sin(vW.z*.004)*2.)*sin(vW.z*.015-uT*.7+sin(vW.x*.005)*2.) + .5*sin((vW.x*.7+vW.z)*.0061+uT*.5) + .35*sin((vW.x-vW.z*.6)*.0173-uT*.8);
+          vec3 c = mix(vec3(.07,.32,.42), vec3(.30,.60,.66), .5+.25*w);
+          c += vec3(1.,.62,.35)*pow(max(w,0.),4.)*.07;
+          c += pow(max(w,0.),3.)*.025;
           float d = distance(vW, cameraPosition);
           c = mix(c, uFog, smoothstep(uNear, uFar, d));
           gl_FragColor = vec4(c, .86);
@@ -159,8 +161,8 @@ function buildSeaSky(world, scene) {
       fragmentShader: `uniform vec3 uSun; varying vec3 vD;
         void main(){
           float t = clamp(vD.y*1.6, 0., 1.);
-          vec3 c = mix(vec3(.75,.85,.93), vec3(.20,.42,.80), pow(t,.6));
-          c = mix(c, vec3(1.,.78,.70), pow(max(dot(vD,normalize(uSun)),0.),6.)*.55);
+          vec3 c = mix(vec3(.99,.84,.68), vec3(.30,.50,.80), pow(t,.55));
+          c = mix(c, vec3(1.,.66,.42), pow(max(dot(vD,normalize(uSun)),0.),5.)*.7);
           c += vec3(1.,.95,.85)*pow(max(dot(vD,normalize(uSun)),0.),400.);
           gl_FragColor = vec4(c,1.);
         }`
@@ -250,6 +252,24 @@ function drawPFD(g, S, vsp, gnd) {
   g.font = '600 18px sans-serif'; g.fillStyle = '#9aa4c7'; g.fillText('V/S', c, c + 136);
 }
 
+// ---------- 나침반 테이프 ----------
+function drawTape(g, hd) {
+  const w = 720, h = 84, ppd = 6;                    // 1도당 6px
+  g.clearRect(0, 0, w, h); g.textAlign = 'center';
+  for (let d = Math.floor(hd - 62); d <= Math.ceil(hd + 62); d++) {
+    const x = w / 2 + (d - hd) * ppd, a = ((d % 360) + 360) % 360;
+    if (a % 5) continue;
+    const major = a % 45 === 0, mid = a % 15 === 0;
+    g.strokeStyle = major ? '#10263f' : 'rgba(16,38,63,.5)'; g.lineWidth = major ? 3 : 2;
+    g.beginPath(); g.moveTo(x, h - 8); g.lineTo(x, h - (major ? 34 : mid ? 26 : 18)); g.stroke();
+    if (major) { g.fillStyle = a % 90 === 0 ? '#f26b7a' : '#10263f'; g.font = '800 26px sans-serif'; g.fillText(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][a / 45], x, 30); }
+    else if (a % 15 === 0) { g.fillStyle = 'rgba(16,38,63,.55)'; g.font = '600 18px sans-serif'; g.fillText(String(a), x, 34); }
+  }
+  g.fillStyle = '#ffb454'; g.beginPath(); g.moveTo(w / 2 - 9, 0); g.lineTo(w / 2 + 9, 0); g.lineTo(w / 2, 14); g.fill();
+  const e = g.createLinearGradient(0, 0, w, 0); e.addColorStop(0, 'rgba(246,236,218,1)'); e.addColorStop(.18, 'rgba(246,236,218,0)'); e.addColorStop(.82, 'rgba(246,236,218,0)'); e.addColorStop(1, 'rgba(246,236,218,1)');
+  g.globalCompositeOperation = 'source-over'; g.fillStyle = e; g.fillRect(0, 0, w, h);
+}
+
 // ---------- 메인 ----------
 (async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: !IS_TOUCH, powerPreference: 'high-performance' });
@@ -311,7 +331,14 @@ function drawPFD(g, S, vsp, gnd) {
     $('credimg').innerHTML = p ? `<b>사진</b> · ${p.credit}` : '';
     if (roads) roads.visible = !p;
   };
-  sel.addEventListener('change', applyImg); keyIn.addEventListener('change', applyImg);
+  const seg = $('seg'), SEGL = { none: '색칠', eox: '위성', vworld: '실사' };
+  for (const o of sel.options) {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.textContent = SEGL[o.value] || o.textContent; b.dataset.v = o.value;
+    b.addEventListener('click', () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); }); seg.appendChild(b);
+  }
+  const syncSeg = () => seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === sel.value)));
+  sel.addEventListener('change', () => { syncSeg(); applyImg(); }); keyIn.addEventListener('change', applyImg);
+  syncSeg();
   applyImg();
   let imgT = 0;
   if (roads) roads.visible = !PROVIDERS[sel.value];
@@ -327,14 +354,16 @@ function drawPFD(g, S, vsp, gnd) {
   });
   let wp = 0, tour = false, mode = 0;
   const MODES = ['추적', '1인칭', '궤도', '나선'];
-  const setMode = (m) => { mode = m % MODES.length; $('cam').textContent = '시점 · ' + MODES[mode];
+  let toastT = 0;
+  const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 1600); };
+  const setMode = (m) => { mode = m % MODES.length; $('cam').querySelector('span').textContent = MODES[mode]; if (running) toast('시점 · ' + MODES[mode]);
     $('pfd').classList.toggle('hidden', mode !== 1 || !running); drone.g.visible = mode !== 1; };
-  const setTour = (on) => { tour = on; $('tour').textContent = on ? '투어 중지' : '자동 투어'; $('hud-wp').classList.toggle('hidden', !on || !running);
+  const setTour = (on) => { tour = on; $('tour').querySelector('span').textContent = on ? '멈춤' : '투어'; $('tour').classList.toggle('on', on); if (running) toast(on ? '자동 투어를 시작합니다' : '직접 조종합니다'); $('hud-wp').classList.toggle('hidden', !on || !running);
     rings.forEach((r, i) => r.visible = true); };
   $('cam').addEventListener('click', () => setMode(mode + 1));
   $('tour').addEventListener('click', () => setTour(!tour));
   addEventListener('keydown', (e) => { if (e.code === 'KeyV') setMode(mode + 1); if (e.code === 'KeyT') setTour(!tour); if (['KeyW','KeyA','KeyS','KeyD'].includes(e.code) && tour) setTour(false); });
-  const pfd = $('pfd').getContext('2d');
+  const pfd = $('pfd').getContext('2d'), tapeG = $('tape').getContext('2d');
 
   $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
   let running = false;
@@ -417,6 +446,7 @@ function drawPFD(g, S, vsp, gnd) {
       const ll = world.toLonLat(S.x, S.z);
       el('hud-alt').textContent = Math.round((S.y - gnd) / EXAG > 0 ? (S.y - gnd) : 0);
       el('hud-spd').textContent = Math.round(Math.abs(S.v) * 3.6);
+      drawTape(tapeG, hd);
       el('hud-hdg').textContent = CARD[Math.round(hd / 45) % 8]; elU('hud-hdg').textContent = Math.round(hd) + '°';
       if (tour) { const km = tourDist / 1000, rel = Math.round(tourBrg * 180 / Math.PI);
         el('hud-wp').textContent = `${wp + 1}/${peaks.length} · ${km.toFixed(1)}km`; elU('hud-wp').textContent = Math.abs(rel) < 10 ? '정면' : (rel > 0 ? '좌 ' : '우 ') + Math.abs(rel) + '°'; }

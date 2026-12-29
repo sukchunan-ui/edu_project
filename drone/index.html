@@ -3,65 +3,93 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0b1020">
+<meta name="theme-color" content="#f1e3cf">
 <title>강화 드론 · Ganghwa Drone</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div class="grade" aria-hidden="true"></div>
 
-<div id="loading" class="panel center">
-  <div class="brand">GANGHWA<span>DRONE</span></div>
+<div id="loading" class="load">
+  <div class="mark">강화<small>GANGHWA DRONE</small></div>
   <div class="bar"><i id="bar"></i></div>
-  <p id="loadmsg">지형 데이터 불러오는 중…</p>
+  <p id="loadmsg">지형 데이터 불러오는 중</p>
 </div>
 
-<div id="start" class="panel center hidden">
-  <div class="brand">GANGHWA<span>DRONE</span></div>
-  <h1>강화도 위를 날아보세요</h1>
-  <p class="sub">공개 지형 데이터로 만든 강화도 · 마니산 상공에서 출발합니다</p>
-  <div class="src"><label for="imgsrc">지표 사진</label><select id="imgsrc"></select></div>
-  <div id="keyrow" class="src hidden"><label for="vkey">브이월드 키</label><input id="vkey" type="text" placeholder="발급받은 인증키 (이 브라우저에만 저장)" autocomplete="off"></div>
-  <div class="src"><button id="osmbtn" class="mini">도로·건물 내려받기</button><span id="osmmsg">OSM 데이터 없음</span></div>
+<main id="start" class="intro hidden" aria-labelledby="ttl">
+  <header>
+    <p class="kicker">서해 · 경기도 강화군</p>
+    <h1 id="ttl">강화도<br>하늘길</h1>
+    <p class="lede">마니산 능선에서 출발해 갯벌과 섬들을 내려다보며 날아 보세요.</p>
+  </header>
+
+  <section class="opts" aria-label="화면 설정">
+    <div class="opt">
+      <span class="lbl">지표 사진</span>
+      <div id="seg" class="seg" role="radiogroup" aria-label="지표 사진"></div>
+      <select id="imgsrc" hidden></select>
+    </div>
+    <div id="keyrow" class="opt hidden">
+      <label class="lbl" for="vkey">브이월드 키</label>
+      <input id="vkey" type="text" placeholder="인증키 붙여넣기 (이 브라우저에만 저장)" autocomplete="off">
+    </div>
+    <div class="opt">
+      <span class="lbl">도로·건물</span>
+      <button id="osmbtn" class="mini">내려받기</button><span id="osmmsg" class="note">데이터 없음</span>
+    </div>
+  </section>
+
   <button id="go" class="cta">비행 시작</button>
-  <ul class="keys">
-    <li><b>W / S</b> 전진 · 후진</li>
-    <li><b>A / D</b> 좌 · 우 회전</li>
-    <li><b>Space / C</b> 상승 · 하강</li>
-    <li><b>Shift</b> 부스트</li>
-    <li><b>↑ ↓</b> 또는 마우스 드래그 카메라</li>
-    <li><b>V</b> 시점 전환 (추적·1인칭·궤도·나선)</li>
-    <li><b>T</b> 자동 투어 (봉우리 순회)</li>
-    <li class="touch">모바일: 왼쪽 스틱 이동·회전, 오른쪽 스틱 고도</li>
-  </ul>
-</div>
+
+  <dl class="keys">
+    <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>전진 · 후진</dd></div>
+    <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>좌우 회전</dd></div>
+    <div><dt><kbd>Space</kbd><kbd>C</kbd></dt><dd>상승 · 하강</dd></div>
+    <div><dt><kbd>Shift</kbd></dt><dd>부스트</dd></div>
+    <div><dt><kbd>V</kbd></dt><dd>시점 바꾸기</dd></div>
+    <div><dt><kbd>T</kbd></dt><dd>자동 투어</dd></div>
+    <div class="touch"><dt>스틱</dt><dd>왼쪽 이동·회전, 오른쪽 고도</dd></div>
+  </dl>
+</main>
 
 <div id="hud" class="hidden">
-  <div class="chip" id="hud-alt"><small>ALT</small><b>0</b><em>m</em></div>
-  <div class="chip" id="hud-spd"><small>SPD</small><b>0</b><em>km/h</em></div>
-  <div class="chip" id="hud-hdg"><small>HDG</small><b>N</b><em>0°</em></div>
-  <div class="chip wide" id="hud-pos"><small>POS</small><b>–</b></div>
-  <div class="chip wide hidden" id="hud-wp"><small>NEXT</small><b>–</b><em></em></div>
-  <canvas id="pfd" width="360" height="360" class="hidden"></canvas>
-  <div id="side">
-    <button id="cam" class="chip btn">시점 · 추적</button>
-    <button id="tour" class="chip btn">자동 투어</button>
-    <button id="about" class="chip btn">출처</button>
+  <div id="tapewrap"><canvas id="tape" width="720" height="84" role="img" aria-label="나침반"></canvas>
+    <div id="hud-hdg" class="tapetxt"><b>N</b><em>0°</em></div></div>
+
+  <div id="gauge">
+    <div id="hud-spd"><b>0</b><em>km/h</em></div>
+    <div id="hud-alt"><b>0</b><em>m 고도</em></div>
   </div>
+
+  <div id="hud-pos" class="pill"><b>–</b></div>
+
+  <div id="hud-wp" class="pill hidden"><span class="dot"></span><b>–</b><em></em></div>
+
+  <div id="side">
+    <button id="cam" class="icon" aria-label="시점 바꾸기"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg><span>추적</span></button>
+    <button id="tour" class="icon" aria-label="자동 투어"><svg viewBox="0 0 24 24"><path d="M5 19c4-1 3-6 7-6s3-5 7-8"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg><span>투어</span></button>
+    <button id="about" class="icon" aria-label="데이터 출처"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/></svg><span>출처</span></button>
+  </div>
+
+  <canvas id="pfd" width="360" height="360" class="hidden"></canvas>
   <div id="stickL" class="stick"><i></i></div>
   <div id="stickR" class="stick"><i></i></div>
-  <button id="boost" class="chip btn boost">BOOST</button>
+  <button id="boost" class="boost">부스트</button>
+  <div id="toast" role="status" aria-live="polite"></div>
 </div>
 
-<div id="credits" class="panel center hidden">
+<aside id="credits" class="sheet hidden" role="dialog" aria-label="데이터 출처">
   <h2>데이터 출처</h2>
-  <p><b>지형</b> · United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Terrain Tiles was accessed on 2026-12-28 from <a href="https://registry.opendata.aws/terrain-tiles" target="_blank" rel="noopener">registry.opendata.aws/terrain-tiles</a>.</p>
+  <p><b>지형</b> United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Terrain Tiles was accessed on 2026-12-28 from <a href="https://registry.opendata.aws/terrain-tiles" target="_blank" rel="noopener">registry.opendata.aws/terrain-tiles</a>.</p>
   <p id="credimg"></p>
-  <p id="credosm"><b>도로·건물</b> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</p>
-  <p><b>3D 엔진</b> · <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT)</p>
-  <p class="sub">지형 해상도는 약 30m라 작은 구조물은 표현되지 않습니다. 비행 전용 시각화이며 측량·항법용이 아닙니다.</p>
-  <button id="closecred" class="cta small">닫기</button>
-</div>
+  <p id="credosm"><b>도로·건물</b> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</p>
+  <p><b>3D 엔진</b> <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT) · <b>글꼴</b> Pretendard (OFL)</p>
+  <p class="note">지형 해상도는 약 30m라 작은 구조물은 표현되지 않습니다. 비행 전용 시각화이며 측량·항법용이 아닙니다.</p>
+  <button id="closecred" class="mini">닫기</button>
+</aside>
 
 <script type="module" src="main.js"></script>
 </body>
